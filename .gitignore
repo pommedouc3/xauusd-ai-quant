@@ -1,0 +1,30 @@
+# Kredensial & environment
+.env
+.env.*
+!.env.example
+
+# Python virtual environment & cache
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Data, log, dan artefak dataset
+data/
+logs/
+*.csv
+*.parquet
+*.log
+
+# Obsidian workspace config
+docs/.obsidian/
+.obsidian/
+
+# File sistem operasi (Windows / macOS / Linux)
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.lnk
+.DS_Store
+._*
+*~
