@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-24 16:01 WIB
+- **Terakhir diperbarui**: 2026-12-24 16:07 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: Fase 2A (EDA `XAUUSDm`) selesai — menunggu review pemilik sebelum `git commit` Bagian B
+- **Tahap**: Fase 2B selesai (Hipotesis v1.0, Risk Manager, Backtest Engine IS-only, & 9/9 unit test) — menunggu review pemilik sebelum `git commit`
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -11,39 +11,42 @@
 ### Selesai
 - Struktur folder proyek tersedia (`src/`, `tests/`, `data/`, `results/`, `docs/00-context/`, `docs/01-hypotheses/`, `docs/02-backtest-logs/`, `docs/03-demo-journal/`).
 - Virtual environment `.venv/` menggunakan **Python 3.14.8**.
-- Commit awal workspace (`72dd1e8`) dan **checkpoint Fase 1 (`4945113`)** (`feat: add read-only MT5 Demo client and historical XAUUSD fetcher`) sudah di-push ke `origin/main`.
-- `.env` tetap ter-ignore (`.gitignore:2:.env`), template `.env.example` bersih.
-- Akun MT5 Demo `Exness-MT5Trial14` (`*****3841`) terverifikasi; `data/xauusd_m15.csv` dan `data/xauusd_h1.csv` (masing-masing 10.000 closed bar UTC) tersimpan lokal di `data/` (ter-ignore Git).
-- **Fase 2A — EDA `XAUUSDm` selesai (belum di-commit)**:
-  - Skrip [src/eda.py](../../src/eda.py) dibuat dan dijalankan lewat `.venv/` (exit code `0`).
-  - 3 grafik resolusi tinggi + ringkasan JSON tersimpan di `results/`:
-    - `results/eda_session_profile_h1.png`
-    - `results/eda_returns_h1.png`
-    - `results/eda_m15_profile.png`
-    - `results/eda_summary.json`
-  - Laporan EDA lengkap untuk Obsidian tersimpan di `docs/01-hypotheses/00-eda-xauusd.md`.
-  - **Temuan inti**:
-    - Puncak volatilitas utama `12:00–15:00 UTC` (puncak `13:00` range rata-rata `$27,37/oz`), puncak sekunder Asia `01:00 UTC` (`$25,57/oz`), rollover/break harian di `21:00–22:00 UTC` (bergeser ikut US DST; jam `21:00` hanya 119 bar, `22:00` 310 bar), dan ekor spread ekstrem di `19:00–20:00 UTC` (max `768–773 pts`).
-    - Rezim spread bergeser dari `159–160 pts` (Apr 2025–Jan 2026) ke `240–280 pts` (Feb–Nov 2026, P95 `364 pts` di Mar 2026) lalu `200 pts` (Des 2026). Ini menjelaskan mengapa median spread M15 (`240 pts`) > H1 (`200 pts`).
-    - Return sangat *fat-tailed* (`H1` skew `-1,04`, excess kurtosis `19,44`; `M15` excess kurtosis `13,09`). Lag-1 *mean-reversion* sangat lemah (M15 `-0,0210` ≈ `0,32 bps` < spread `~0,60 bps`), sementara momentum multi-jam (`H1` lag 8 `+0,0243`, `M15` lag 4 `+0,0363` & lag 8 `+0,0405`) dan ***volatility clustering*** (`|ret|` ACF H1 lag 1 `+0,2525`) jauh lebih kuat.
-    - Rekomendasi split kronologis H1: **IS `7.105` bar (`71,05%`)** `2025-04-16 20:00` → `2026-06-30 23:00 UTC` | **OOS `2.895` bar (`28,95%`)** `2026-07-01 00:00` → `2026-12-24 07:00 UTC` (+ purge/embargo `24–48` bar).
+- Commit riwayat di `origin/main`:
+  - `72dd1e8` — inisialisasi fondasi workspace
+  - `4945113` — read-only MT5 Demo client & historical fetcher
+  - `9fc03b2` — **checkpoint Fase 2A (EDA `XAUUSDm`)**
+- `.env` tetap ter-ignore (`.gitignore:2:.env`), template `.env.example` bersih; `data/xauusd_h1.csv` & `data/xauusd_m15.csv` tersimpan lokal (ter-ignore Git).
+- **Fase 2B selesai (belum di-commit)**:
+  - `pytest-9.2.0` diinstal di `.venv/` & `requirements.txt` diperbarui.
+  - Dokumen hipotesis *pre-registered*: `docs/01-hypotheses/01-h1-breakout-meta-labeling.md` (H1 only, bebas M15, rencana Lapis 2 AI Meta-Labeling Fase 2C).
+  - Modul inti dibuat:
+    - `src/risk_manager.py` — lot sizing dinamis berbasis spesifikasi simbol (kompatibel Standard USD `XAUUSDm` & Standard Cent `XAUUSDc`, *floor rounding*) + `DailyLossGuard` (`max_daily_loss = 2.0%`).
+    - `src/strategy_baseline.py` — `EMA(50/200)` + `Donchian(20, shift(1))` kausal, sesi `07:00–16:00 UTC`, blokir rollover `19:00–22:00 UTC`, spread `<= 300 pts`, SL/TP berbasis `ATR(14)`.
+    - `src/backtest.py` — engine event-driven (signal close `t` → open `t+1`), spread aktual per bar + `extra_cost_points=100`, intra-bar SL-first konservatif, perbandingan Buy & Hold, dan **kunci keras IS (`<= 2026-06-30 23:00 UTC`)**.
+  - Unit test: `tests/test_backtest.py` → **`9 passed in 2.94s`** (anti look-ahead, eksekusi `t+1` & biaya, lot USD/Cent, SL-first Long/Short, *max daily loss*, rollover/spread filter, dan hard IS cutoff).
+  - **Hasil Backtest Baseline v1.0 (In-Sample Only, `7.105` bar H1, `2025-04-16` → `2026-06-30 UTC`, OOS TERKUNCI)**:
+    - Total Return: **`+14,58%`** (`$10.000,00 → $11.458,08`) | CAGR: `+11,96%`
+    - Sharpe Ratio: **`1,936`** | Max Drawdown: **`4,60%`**
+    - Trades: `124` (`75` Long, `49` Short) | Win Rate: `44,35%` | PF: **`1,460`** | Expectancy: **`+0,307R`**
+    - Total biaya: `$77,74` (rata-rata spread entry `189,9 pts` + buffer `100 pts`) | Daily breaker trips: `0`
+    - Buy & Hold (IS): `+19,85%` | CAGR `+16,21%` | Sharpe `0,706` | Max DD `28,76%`
+  - Artefak hasil: `results/baseline_v1_is.png`, `results/baseline_v1_is_summary.json`, dan log `docs/02-backtest-logs/01-baseline-v1-is.md`.
 
 ### Belum Dimulai / Menunggu
-- Review hasil Fase 2A (grafik + `docs/01-hypotheses/00-eda-xauusd.md`) sebelum `git commit` Bagian B.
-- Penulisan dokumen hipotesis strategi pertama di `docs/01-hypotheses/`.
-- Pembuatan modul backtest engine (spread aktual/konservatif + komisi/slippage + split kronologis IS/OOS), risk guard (SL wajib + *max daily loss*), dan unit test anti *look-ahead bias*.
+- Review hasil Fase 2B (kode, unit test, log backtest, grafik) sebelum `git commit`.
+- Fase 2C: Pembangunan **Lapis 2 (AI Meta-Labeling)** dengan triple-barrier labeling & *Purged Walk-Forward CV* **hanya di dalam IS**.
+- Evaluasi tunggal **OOS (`>= 2026-07-01 UTC` + embargo `48` bar)** setelah Baseline + Meta-Labeling dibekukan.
 
 ## Blocker & Catatan Teknis
-- Tidak ada blocker teknis untuk riset `H1`.
-- **Peringatan data leakage M15**: **100% dari `data/xauusd_m15.csv` (`2026-07-24` → `2026-12-24`) berada di dalam periode OOS H1 (`>= 2026-07-01`)**. Jangan melakukan tuning parameter pada file M15 tersebut; tarik histori M15 lebih panjang terlebih dahulu bila ingin riset strategi M15/MTF.
-- **Biaya backtest**: gunakan kolom `spread` aktual per bar (jangan konstan `160 pts`) karena rezim spread berubah signifikan pada 2026.
-- `git commit` untuk Bagian B (`src/eda.py`, `results/`, `docs/01-hypotheses/00-eda-xauusd.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
+- Tidak ada blocker teknis.
+- **Data OOS (`>= 2026-07-01 UTC`) masih terkunci** dan belum pernah dievaluasi.
+- `data/xauusd_m15.csv` tetap tidak disentuh (100% berada di dalam OOS H1).
+- `git commit` untuk Bagian B (`requirements.txt`, `src/risk_manager.py`, `src/strategy_baseline.py`, `src/backtest.py`, `tests/test_backtest.py`, `results/baseline_v1_is*`, `docs/01-hypotheses/01-h1-breakout-meta-labeling.md`, `docs/02-backtest-logs/01-baseline-v1-is.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
 
 ## Langkah Berikutnya
-1. **Review & Commit Fase 2A**: Review grafik di `results/` dan laporan `docs/01-hypotheses/00-eda-xauusd.md`, lalu commit bila sudah sesuai.
-2. **Tulis Hipotesis Strategi #1 (Fase 2B)**: Definisikan aturan *entry/exit* kausal (`shift(1)`), filter sesi (`12:00–16:00 UTC` / hindari `20:00–23:00 UTC`), filter volatilitas ATR, SL berbasis ATR, dan batas *max daily loss* di `docs/01-hypotheses/`.
-3. **Bangun Backtest Engine & Risk Guard + Unit Test**: Implementasikan modul di `src/` beserta pengujian anti *look-ahead bias* dan *daily loss circuit breaker* di `tests/`.
-4. **Opsional — Perpanjang Histori M15**: Jika ingin memakai M15 untuk entry presisi atau konfirmasi MTF, tarik histori M15 sebelum `2026-07-01` agar tersedia periode IS yang sah.
+1. **Review & Commit Fase 2B**: Review kode, unit test, log `01-baseline-v1-is.md`, dan grafik `baseline_v1_is.png`, lalu commit & push bila sudah sesuai.
+2. **Fase 2C — AI Meta-Labeling (IS Only)**: Bangun dataset fitur kausal + *triple-barrier labels* dari sinyal Lapis 1 di IS, latih model meta terregularisasi dengan *Purged Walk-Forward CV* untuk memfilter *false breakout* (khususnya periode *chop* Mei–Agu 2025 & Apr–Jun 2026), lalu bandingkan hasil IS vs Baseline v1.0.
+3. **Final Freeze & Uji OOS Sekali Pakai**: Bekukan parameter + threshold final sebelum membuka periode OOS (`>= 2026-07-01 UTC` dengan embargo `48` bar).
 
 ## Log Handoff
 
@@ -54,3 +57,4 @@
 | 2026-12-24 15:41 | Antigravity | Install dependensi Python 3.14 (`metatrader5==5.0.6231`, `pandas`, `numpy`, `python-dotenv`, `matplotlib`), buat `requirements.txt` & `src/mt5_client.py` (read-only); eksekusi tertunda karena `.env` belum ada di root. | `requirements.txt`, `src/mt5_client.py`, `docs/00-context/STATUS.md` | Tempatkan `.env` di root, jalankan `src/mt5_client.py`, verifikasi hasil & update `STATUS.md`. |
 | 2026-12-24 15:55 | Antigravity | Salin `.env.example` ke `.env`, restore template bersih, jalankan Fase 1 `src/mt5_client.py` (Demo `Exness-MT5Trial14` terverifikasi, 10.000 closed bar `M15` & `H1` tersimpan ke `data/`). Tanpa `git commit`. | `src/mt5_client.py`, `requirements.txt`, `docs/00-context/STATUS.md` | Review hasil Fase 1 & commit; lanjut EDA data & hipotesis awal di `docs/01-hypotheses/`. |
 | 2026-12-24 16:01 | Antigravity | Checkpoint Fase 1 di-commit & push (`4945113`). Selesaikan Fase 2A EDA (`src/eda.py`, 3 grafik + `eda_summary.json` di `results/`, laporan Obsidian `00-eda-xauusd.md`); Bagian B belum di-commit. | `src/eda.py`, `results/*`, `docs/01-hypotheses/00-eda-xauusd.md`, `docs/00-context/STATUS.md` | Review hasil EDA & commit; lanjut hipotesis #1 dan backtest engine + risk guard. |
+| 2026-12-24 16:07 | Antigravity | Checkpoint Fase 2A di-commit & push (`9fc03b2`). Selesaikan Fase 2B (hipotesis v1.0, `risk_manager.py`, `strategy_baseline.py`, `backtest.py` IS-only, `test_backtest.py` 9/9 passed, Baseline v1.0 IS: `+14.58%`, Sharpe `1.936`, Max DD `4.60%`, PF `1.46`). Tanpa `git commit`. | `src/risk_manager.py`, `src/strategy_baseline.py`, `src/backtest.py`, `tests/test_backtest.py`, `docs/01-hypotheses/01-h1-breakout-meta-labeling.md`, `docs/02-backtest-logs/01-baseline-v1-is.md`, `results/baseline_v1_is*`, `docs/00-context/STATUS.md` | Review hasil Fase 2B & commit; lanjut Fase 2C (AI Meta-Labeling IS-only). |

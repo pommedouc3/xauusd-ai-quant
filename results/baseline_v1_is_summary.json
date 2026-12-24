@@ -1,0 +1,92 @@
+{
+  "segment": "IN_SAMPLE_ONLY",
+  "is_lock_end_utc": "2026-06-30T23:00:00+00:00",
+  "bars": 7105,
+  "start_utc": "2025-04-16T20:00:00+00:00",
+  "end_utc": "2026-06-30T23:00:00+00:00",
+  "strategy_params": {
+    "ema_fast": 50,
+    "ema_slow": 200,
+    "donchian_window": 20,
+    "atr_period": 14,
+    "sl_atr_mult": 1.5,
+    "tp_atr_mult": 3.0,
+    "max_spread_points": 300,
+    "allowed_hours_utc": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "blocked_hours_utc": [
+      19,
+      20,
+      21,
+      22
+    ]
+  },
+  "backtest_config": {
+    "initial_equity": 10000.0,
+    "extra_cost_points": 100,
+    "risk_per_trade_pct": 0.005,
+    "max_daily_loss_pct": 0.02,
+    "max_spread_points": 300
+  },
+  "symbol_spec": {
+    "symbol": "XAUUSDm",
+    "point": 0.001,
+    "trade_tick_value": 0.1,
+    "trade_tick_size": 0.001,
+    "volume_min": 0.01,
+    "volume_step": 0.01,
+    "volume_max": 200.0,
+    "trade_contract_size": 100.0,
+    "currency_profit": "USD",
+    "digits": 3
+  },
+  "metrics": {
+    "initial_equity": 10000.0,
+    "final_equity": 11458.08,
+    "net_profit": 1458.08,
+    "total_return_pct": 14.58,
+    "cagr_pct": 11.96,
+    "sharpe_ratio": 1.936,
+    "max_drawdown_pct": 4.6,
+    "total_trades": 124,
+    "long_trades": 75,
+    "short_trades": 49,
+    "win_rate_pct": 44.35,
+    "profit_factor": 1.46,
+    "gross_profit": 4625.99,
+    "gross_loss": 3167.9,
+    "expectancy_r": 0.307,
+    "avg_win_r": 2.023,
+    "avg_loss_r": -1.061,
+    "total_cost_money": 77.74,
+    "avg_entry_spread_pts": 189.9,
+    "exit_reasons": {
+      "SL_GAP": 4,
+      "TP": 54,
+      "SL": 65,
+      "TP_GAP": 1
+    },
+    "daily_breaker_trips": 0,
+    "skipped_session": 10,
+    "skipped_spread": 0,
+    "skipped_daily_limit": 0,
+    "skipped_min_lot": 2,
+    "buy_and_hold": {
+      "total_return_pct": 19.85,
+      "cagr_pct": 16.21,
+      "sharpe_ratio": 0.706,
+      "max_drawdown_pct": 28.76
+    }
+  },
+  "chart": "results\\baseline_v1_is.png"
+}
