@@ -11,8 +11,11 @@ import pytest
 from src.backtest import (
     BacktestConfig,
     IS_END_UTC,
+    V2_IS_END_UTC,
     load_h1_in_sample,
+    load_h1_multiyear_in_sample,
     run_backtest,
+    sanitize_spread_causal,
 )
 from src.risk_manager import (
     DailyLossGuard,
@@ -319,3 +322,103 @@ def test_pullback_confirmation_blocks_falling_knife() -> None:
     sig = generate_pullback_signals(df, PullbackParams())
     assert sig.loc[idx_knife, "signal"] == 0
     assert sig.loc[idx_bull, "signal"] == 1
+
+
+def test_sanitize_spread_causal_has_no_look_ahead() -> None:
+    s_base = pd.Series([0.0, 180.0, 0.0, 220.0, -5.0, 240.0])
+    s_mut = pd.Series([0.0, 180.0, 0.0, 220.0, -5.0, 999.0])
+
+    c_base = sanitize_spread_causal(s_base, fallback_points=200.0)
+    c_mut = sanitize_spread_causal(s_mut, fallback_points=200.0)
+
+    assert list(c_base) == [200.0, 180.0, 180.0, 220.0, 220.0, 240.0]
+    pd.testing.assert_series_equal(c_base.iloc[:5], c_mut.iloc[:5], check_exact=True)
+
+
+def test_slippage_and_commission_strictly_reduce_pnl_on_sl_and_tp() -> None:
+    # Trade 1 (LONG -> TP), Trade 2 (SHORT -> SL).
+    df = _make_ohlcv(
+        [
+            {"time": "2026-02-02T10:00:00Z", "open": 4000.0, "high": 4001.0, "low": 3999.0, "close": 4000.0, "spread": 200},
+            {"time": "2026-02-02T11:00:00Z", "open": 4000.0, "high": 4025.0, "low": 3998.0, "close": 4022.0, "spread": 200},
+            {"time": "2026-02-02T12:00:00Z", "open": 4022.0, "high": 4023.0, "low": 4021.0, "close": 4022.0, "spread": 200},
+            {"time": "2026-02-02T13:00:00Z", "open": 4022.0, "high": 4035.0, "low": 4020.0, "close": 4034.0, "spread": 200},
+        ]
+    )
+    signals = pd.DataFrame(
+        {
+            "signal": [1, 0, -1, 0],
+            "sl_distance": [10.0, np.nan, 10.0, np.nan],
+            "tp_distance": [20.0, np.nan, 20.0, np.nan],
+        },
+        index=df.index,
+    )
+
+    base = run_backtest(
+        df,
+        signals,
+        EXNESS_XAUUSDM_SPEC,
+        BacktestConfig(extra_cost_points=0, slippage_points=0.0, commission_per_lot=0.0),
+    )
+    slipped = run_backtest(
+        df,
+        signals,
+        EXNESS_XAUUSDM_SPEC,
+        BacktestConfig(extra_cost_points=0, slippage_points=50.0, commission_per_lot=0.0),
+    )
+    comm = run_backtest(
+        df,
+        signals,
+        EXNESS_XAUUSDM_SPEC,
+        BacktestConfig(extra_cost_points=0, slippage_points=0.0, commission_per_lot=7.0),
+    )
+
+    assert [t.exit_reason for t in base["trades"]] == ["TP", "SL"]
+    assert [t.exit_reason for t in slipped["trades"]] == ["TP", "SL"]
+    assert [t.exit_reason for t in comm["trades"]] == ["TP", "SL"]
+
+    # TP loses entry slippage only (0.05/oz * 100 * 0.05 lots = $0.25); SL loses entry + exit (0.10/oz).
+    assert slipped["metrics"]["net_profit"] < base["metrics"]["net_profit"]
+    assert slipped["trades"][0].pnl_money < base["trades"][0].pnl_money
+    assert slipped["trades"][1].pnl_money < base["trades"][1].pnl_money
+    assert slipped["metrics"]["total_slippage_money"] > 0.0
+
+    # Commission deducts directly per lot on both TP and SL trades.
+    expected_comm = sum(t.lots * 7.0 for t in comm["trades"])
+    assert comm["metrics"]["total_commission_money"] == pytest.approx(expected_comm)
+    assert comm["metrics"]["net_profit"] == pytest.approx(base["metrics"]["net_profit"] - expected_comm, abs=0.02)
+
+
+def test_max_spread_atr_ratio_filter_works() -> None:
+    # Bar 1 spread = 250 pts ($0.25), ATR = $2.00 -> ratio 0.125 <= 0.15 (ALLOWED).
+    # Bar 3 spread = 400 pts ($0.40), ATR = $2.00 -> ratio 0.200 > 0.15 (BLOCKED).
+    df = _make_ohlcv(
+        [
+            {"time": "2026-02-02T10:00:00Z", "open": 4000.0, "high": 4001.0, "low": 3999.0, "close": 4000.0, "spread": 200},
+            {"time": "2026-02-02T11:00:00Z", "open": 4000.0, "high": 4001.0, "low": 3999.0, "close": 4000.0, "spread": 250},
+            {"time": "2026-02-02T12:00:00Z", "open": 4000.0, "high": 4001.0, "low": 3999.0, "close": 4000.0, "spread": 200},
+            {"time": "2026-02-02T13:00:00Z", "open": 4000.0, "high": 4001.0, "low": 3999.0, "close": 4000.0, "spread": 400},
+        ]
+    )
+    # Close trade 1 at end of bar 1 so bar 3 evaluates fresh entry cleanly.
+    df.loc[1, "high"] = 4025.0
+    signals = pd.DataFrame(
+        {
+            "signal": [1, 0, 1, 0],
+            "atr14": [2.0, 2.0, 2.0, 2.0],
+            "sl_distance": [10.0, np.nan, 10.0, np.nan],
+            "tp_distance": [20.0, np.nan, 20.0, np.nan],
+        },
+        index=df.index,
+    )
+    cfg = BacktestConfig(extra_cost_points=0, max_spread_atr_ratio=0.15)
+    res = run_backtest(df, signals, EXNESS_XAUUSDM_SPEC, cfg)
+    assert res["metrics"]["total_trades"] == 1
+    assert res["metrics"]["skipped_spread"] == 1
+
+
+def test_v2_is_loader_enforces_hard_cutoff() -> None:
+    df_v2 = load_h1_multiyear_in_sample()
+    assert not df_v2.empty
+    assert df_v2["time"].max() <= V2_IS_END_UTC
+    assert (df_v2["spread"] > 0).all()

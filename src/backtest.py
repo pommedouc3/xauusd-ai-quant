@@ -50,12 +50,32 @@ except ImportError:
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 H1_PATH = PROJECT_ROOT / "data" / "xauusd_h1.csv"
+H1_MULTIYEAR_PATH = PROJECT_ROOT / "data" / "xauusd_h1_multiyear.csv"
 RESULTS_DIR = PROJECT_ROOT / "results"
 
-# Hard chronological lock established in docs/01-hypotheses/00-eda-xauusd.md.
+# Hard chronological locks:
+# - v1.0 IS cutoff (docs/01-hypotheses/00-eda-xauusd.md)
+# - v2.0 IS cutoff (docs/01-hypotheses/05-v2-multiyear-protocol.md; >= 2024-01-01 Holdout LOCKED)
 IS_END_UTC = pd.Timestamp("2026-06-30T23:00:00+00:00")
+V2_IS_END_UTC = pd.Timestamp("2023-12-31T23:00:00+00:00")
 DEFAULT_INITIAL_EQUITY = 10_000.0
 DEFAULT_EXTRA_COST_POINTS = 100
+DEFAULT_SPREAD_FALLBACK_POINTS = 200.0
+
+
+def sanitize_spread_causal(
+    spread: pd.Series,
+    fallback_points: float = DEFAULT_SPREAD_FALLBACK_POINTS,
+) -> pd.Series:
+    """Causally replace non-positive spreads using forward-fill (no look-ahead).
+
+    Leading ``<= 0`` entries (if any) fall back to ``fallback_points``.
+    """
+    if fallback_points <= 0 or not math.isfinite(fallback_points):
+        raise ValueError(f"fallback_points harus > 0, diterima: {fallback_points}")
+    cleaned = spread.astype(float).copy()
+    cleaned = cleaned.where(cleaned > 0.0, np.nan).ffill().fillna(float(fallback_points))
+    return cleaned
 
 
 @dataclass(frozen=True)
@@ -70,6 +90,11 @@ class BacktestConfig:
     friday_flat_enabled: bool = False
     friday_block_entry_hour_utc: int = 15
     friday_force_close_hour_utc: int = 20
+    # v2.0 realistic cost & relative spread filter options (backward-compatible defaults):
+    slippage_points: float = 0.0           # Per-side adverse fill slippage (entry & SL/market exits)
+    commission_per_lot: float = 0.0        # Round-trip USD commission per 1.00 lot deducted from PnL
+    max_spread_atr_ratio: float | None = None  # If set, replaces static max_spread_points check
+    spread_fallback_points: float = DEFAULT_SPREAD_FALLBACK_POINTS
 
 
 @dataclass
@@ -93,6 +118,8 @@ class TradeRecord:
     pnl_money: float
     r_multiple: float
     exit_reason: str
+    slippage_money: float = 0.0
+    commission_money: float = 0.0
 
 
 @dataclass
@@ -107,6 +134,7 @@ class _OpenPosition:
     initial_risk_money: float
     entry_spread_pts: float
     entry_cost_price: float
+    entry_slip_price: float = 0.0
 
 
 def load_h1_in_sample(path: Path = H1_PATH, is_end_utc: pd.Timestamp = IS_END_UTC) -> pd.DataFrame:
@@ -122,7 +150,16 @@ def load_h1_in_sample(path: Path = H1_PATH, is_end_utc: pd.Timestamp = IS_END_UT
     df_is = df.loc[df["time"] <= is_end_utc].reset_index(drop=True)
     if df_is.empty:
         raise ValueError(f"Tidak ada data In-Sample pada rentang <= {is_end_utc.isoformat()}.")
+    df_is["spread"] = sanitize_spread_causal(df_is["spread"])
     return df_is
+
+
+def load_h1_multiyear_in_sample(
+    path: Path = H1_MULTIYEAR_PATH,
+    is_end_utc: pd.Timestamp = V2_IS_END_UTC,
+) -> pd.DataFrame:
+    """Load multi-year H1 dataset strictly locked to v2.0 IS (``<= 2023-12-31 23:00 UTC``)."""
+    return load_h1_in_sample(path=path, is_end_utc=is_end_utc)
 
 
 def _price_diff_to_money(price_diff: float, lots: float, spec: SymbolSpec) -> float:
@@ -234,6 +271,60 @@ def _compute_buy_and_hold(
     return bh_equity, metrics
 
 
+def _close_position(
+    open_pos: _OpenPosition,
+    raw_exit_price: float,
+    reason: str,
+    bar_time: pd.Timestamp,
+    bar_spread: float,
+    exit_spread_cost_price: float,
+    config: BacktestConfig,
+    spec: SymbolSpec,
+) -> TradeRecord:
+    """Finalize trade with direct adverse slippage on SL/market exits and round-trip commission."""
+    slip_price = float(config.slippage_points) * spec.point
+    apply_exit_slip = reason in {"SL", "SL_GAP", "FRIDAY_FLAT", "END_OF_DATA"}
+    exit_slip_price = slip_price if apply_exit_slip else 0.0
+
+    if open_pos.direction == 1:
+        exit_price = raw_exit_price - exit_slip_price
+        gross_pnl = _price_diff_to_money(exit_price - open_pos.entry_price, open_pos.lots, spec)
+        spread_cost_price = open_pos.entry_cost_price
+    else:
+        exit_price = raw_exit_price + exit_slip_price
+        gross_pnl = _price_diff_to_money(open_pos.entry_price - exit_price, open_pos.lots, spec)
+        spread_cost_price = exit_spread_cost_price
+
+    slippage_money = _price_diff_to_money(open_pos.entry_slip_price + exit_slip_price, open_pos.lots, spec)
+    commission_money = float(config.commission_per_lot) * open_pos.lots
+    spread_money = _price_diff_to_money(spread_cost_price, open_pos.lots, spec)
+    total_cost_money = spread_money + slippage_money + commission_money
+    net_pnl = gross_pnl - commission_money
+    r_mult = net_pnl / open_pos.initial_risk_money if open_pos.initial_risk_money > 0 else 0.0
+
+    return TradeRecord(
+        direction=open_pos.direction,
+        signal_time=open_pos.signal_time,
+        entry_time=open_pos.entry_time,
+        exit_time=bar_time,
+        entry_price=open_pos.entry_price,
+        exit_price=exit_price,
+        sl_price=open_pos.sl_price,
+        tp_price=open_pos.tp_price,
+        lots=open_pos.lots,
+        initial_risk_money=open_pos.initial_risk_money,
+        entry_spread_pts=open_pos.entry_spread_pts,
+        exit_spread_pts=bar_spread,
+        extra_cost_pts=config.extra_cost_points,
+        total_cost_money=total_cost_money,
+        pnl_money=net_pnl,
+        r_multiple=r_mult,
+        exit_reason=reason,
+        slippage_money=slippage_money,
+        commission_money=commission_money,
+    )
+
+
 def run_backtest(
     df: pd.DataFrame,
     signals_df: pd.DataFrame,
@@ -245,6 +336,11 @@ def run_backtest(
         raise ValueError("Panjang df dan signals_df harus sama persis.")
     if len(df) < 2:
         raise ValueError("Minimal 2 bar dibutuhkan untuk simulasi backtest.")
+    if config.slippage_points < 0 or config.commission_per_lot < 0:
+        raise ValueError("slippage_points dan commission_per_lot harus >= 0.")
+
+    if config.max_spread_atr_ratio is not None and "atr14" not in signals_df.columns:
+        raise ValueError("Kolom 'atr14' wajib ada di signals_df saat max_spread_atr_ratio diaktifkan.")
 
     guard = DailyLossGuard(max_daily_loss_pct=config.risk.max_daily_loss_pct)
     balance = float(config.initial_equity)
@@ -266,11 +362,13 @@ def run_backtest(
     highs = df["high"].to_numpy(dtype=float)
     lows = df["low"].to_numpy(dtype=float)
     closes = df["close"].to_numpy(dtype=float)
-    spreads = df["spread"].to_numpy(dtype=float)
+    spreads = sanitize_spread_causal(df["spread"], config.spread_fallback_points).to_numpy(dtype=float)
 
     sig_arr = signals_df["signal"].to_numpy(dtype=int)
     sl_dist_arr = signals_df["sl_distance"].to_numpy(dtype=float)
     tp_dist_arr = signals_df["tp_distance"].to_numpy(dtype=float)
+    atr_arr = signals_df["atr14"].to_numpy(dtype=float) if "atr14" in signals_df.columns else None
+    slip_price = float(config.slippage_points) * spec.point
 
     for i in range(1, len(df)):
         bar_time = times.iloc[i]
@@ -294,7 +392,7 @@ def run_backtest(
         if (
             open_pos is not None
             and config.friday_flat_enabled
-            and int(bar_time.dayofweek) == 4
+            and int(bar_time.day_of_week) == 4
             and int(bar_time.hour) >= config.friday_force_close_hour_utc
         ):
             exit_cost_price = (
@@ -302,37 +400,10 @@ def run_backtest(
                 if open_pos.direction == 1
                 else _bar_cost_price(bar_spread, config.extra_cost_points, spec)
             )
-            exit_price = bar_open if open_pos.direction == 1 else bar_open + exit_cost_price
-            pnl = (
-                _price_diff_to_money(exit_price - open_pos.entry_price, open_pos.lots, spec)
-                if open_pos.direction == 1
-                else _price_diff_to_money(open_pos.entry_price - exit_price, open_pos.lots, spec)
-            )
-            cost_price_total = open_pos.entry_cost_price if open_pos.direction == 1 else exit_cost_price
-            total_cost_money = _price_diff_to_money(cost_price_total, open_pos.lots, spec)
-            balance += pnl
-            r_mult = pnl / open_pos.initial_risk_money if open_pos.initial_risk_money > 0 else 0.0
-            trades.append(
-                TradeRecord(
-                    direction=open_pos.direction,
-                    signal_time=open_pos.signal_time,
-                    entry_time=open_pos.entry_time,
-                    exit_time=bar_time,
-                    entry_price=open_pos.entry_price,
-                    exit_price=exit_price,
-                    sl_price=open_pos.sl_price,
-                    tp_price=open_pos.tp_price,
-                    lots=open_pos.lots,
-                    initial_risk_money=open_pos.initial_risk_money,
-                    entry_spread_pts=open_pos.entry_spread_pts,
-                    exit_spread_pts=bar_spread,
-                    extra_cost_pts=config.extra_cost_points,
-                    total_cost_money=total_cost_money,
-                    pnl_money=pnl,
-                    r_multiple=r_mult,
-                    exit_reason="FRIDAY_FLAT",
-                )
-            )
+            raw_exit = bar_open if open_pos.direction == 1 else bar_open + exit_cost_price
+            rec = _close_position(open_pos, raw_exit, "FRIDAY_FLAT", bar_time, bar_spread, exit_cost_price, config, spec)
+            balance += rec.pnl_money
+            trades.append(rec)
             open_pos = None
             exited_this_bar = True
             guard.check_equity(balance)
@@ -348,37 +419,10 @@ def run_backtest(
                 spec,
             )
             if hit is not None:
-                exit_price, reason, exit_cost_price = hit
-                pnl = (
-                    _price_diff_to_money(exit_price - open_pos.entry_price, open_pos.lots, spec)
-                    if open_pos.direction == 1
-                    else _price_diff_to_money(open_pos.entry_price - exit_price, open_pos.lots, spec)
-                )
-                cost_price_total = open_pos.entry_cost_price if open_pos.direction == 1 else exit_cost_price
-                total_cost_money = _price_diff_to_money(cost_price_total, open_pos.lots, spec)
-                balance += pnl
-                r_mult = pnl / open_pos.initial_risk_money if open_pos.initial_risk_money > 0 else 0.0
-                trades.append(
-                    TradeRecord(
-                        direction=open_pos.direction,
-                        signal_time=open_pos.signal_time,
-                        entry_time=open_pos.entry_time,
-                        exit_time=bar_time,
-                        entry_price=open_pos.entry_price,
-                        exit_price=exit_price,
-                        sl_price=open_pos.sl_price,
-                        tp_price=open_pos.tp_price,
-                        lots=open_pos.lots,
-                        initial_risk_money=open_pos.initial_risk_money,
-                        entry_spread_pts=open_pos.entry_spread_pts,
-                        exit_spread_pts=bar_spread,
-                        extra_cost_pts=config.extra_cost_points,
-                        total_cost_money=total_cost_money,
-                        pnl_money=pnl,
-                        r_multiple=r_mult,
-                        exit_reason=reason,
-                    )
-                )
+                raw_exit, reason, exit_cost_price = hit
+                rec = _close_position(open_pos, raw_exit, reason, bar_time, bar_spread, exit_cost_price, config, spec)
+                balance += rec.pnl_money
+                trades.append(rec)
                 open_pos = None
                 exited_this_bar = True
                 guard.check_equity(balance)
@@ -390,15 +434,23 @@ def run_backtest(
             sl_dist = float(sl_dist_arr[i - 1])
             tp_dist = float(tp_dist_arr[i - 1])
 
+            if config.max_spread_atr_ratio is not None and atr_arr is not None:
+                prev_atr = float(atr_arr[i - 1])
+                spread_blocked = (not math.isfinite(prev_atr) or prev_atr <= 0) or (
+                    (bar_spread * spec.point) / prev_atr > config.max_spread_atr_ratio
+                )
+            else:
+                spread_blocked = bar_spread > config.risk.max_spread_points
+
             if bar_hour in config.blocked_hours_utc or bar_hour not in config.allowed_hours_utc:
                 skipped_session += 1
             elif (
                 config.friday_flat_enabled
-                and int(bar_time.dayofweek) == 4
+                and int(bar_time.day_of_week) == 4
                 and bar_hour >= config.friday_block_entry_hour_utc
             ):
                 skipped_friday_flat += 1
-            elif bar_spread > config.risk.max_spread_points:
+            elif spread_blocked:
                 skipped_spread += 1
             elif not guard.can_open_new_trade(balance):
                 skipped_daily_limit += 1
@@ -416,13 +468,17 @@ def run_backtest(
                 else:
                     entry_cost_price = _bar_cost_price(bar_spread, config.extra_cost_points, spec)
                     if prev_sig == 1:
-                        entry_price = bar_open + entry_cost_price
-                        sl_price = entry_price - sl_dist
-                        tp_price = entry_price + tp_dist
+                        # Anchor SL/TP to pre-slippage market Ask so slippage strictly reduces PnL & R.
+                        ref_entry_price = bar_open + entry_cost_price
+                        sl_price = ref_entry_price - sl_dist
+                        tp_price = ref_entry_price + tp_dist
+                        entry_price = ref_entry_price + slip_price
                     else:
-                        entry_price = bar_open
-                        sl_price = entry_price + sl_dist
-                        tp_price = entry_price - tp_dist
+                        # Anchor SL/TP to pre-slippage market Bid so slippage strictly reduces PnL & R.
+                        ref_entry_price = bar_open
+                        sl_price = ref_entry_price + sl_dist
+                        tp_price = ref_entry_price - tp_dist
+                        entry_price = ref_entry_price - slip_price
 
                     init_risk = loss_per_lot(sl_dist, spec) * lots
                     open_pos = _OpenPosition(
@@ -436,6 +492,7 @@ def run_backtest(
                         initial_risk_money=init_risk,
                         entry_spread_pts=bar_spread,
                         entry_cost_price=entry_cost_price if prev_sig == 1 else 0.0,
+                        entry_slip_price=slip_price,
                     )
 
                     # Because entry fills at open[i], price can hit SL/TP within bar i itself.
@@ -449,37 +506,10 @@ def run_backtest(
                         spec,
                     )
                     if hit_same_bar is not None:
-                        exit_price, reason, exit_cost_price = hit_same_bar
-                        pnl = (
-                            _price_diff_to_money(exit_price - open_pos.entry_price, open_pos.lots, spec)
-                            if open_pos.direction == 1
-                            else _price_diff_to_money(open_pos.entry_price - exit_price, open_pos.lots, spec)
-                        )
-                        cost_price_total = open_pos.entry_cost_price if open_pos.direction == 1 else exit_cost_price
-                        total_cost_money = _price_diff_to_money(cost_price_total, open_pos.lots, spec)
-                        balance += pnl
-                        r_mult = pnl / open_pos.initial_risk_money if open_pos.initial_risk_money > 0 else 0.0
-                        trades.append(
-                            TradeRecord(
-                                direction=open_pos.direction,
-                                signal_time=open_pos.signal_time,
-                                entry_time=open_pos.entry_time,
-                                exit_time=bar_time,
-                                entry_price=open_pos.entry_price,
-                                exit_price=exit_price,
-                                sl_price=open_pos.sl_price,
-                                tp_price=open_pos.tp_price,
-                                lots=open_pos.lots,
-                                initial_risk_money=open_pos.initial_risk_money,
-                                entry_spread_pts=open_pos.entry_spread_pts,
-                                exit_spread_pts=bar_spread,
-                                extra_cost_pts=config.extra_cost_points,
-                                total_cost_money=total_cost_money,
-                                pnl_money=pnl,
-                                r_multiple=r_mult,
-                                exit_reason=reason,
-                            )
-                        )
+                        raw_exit, reason, exit_cost_price = hit_same_bar
+                        rec = _close_position(open_pos, raw_exit, reason, bar_time, bar_spread, exit_cost_price, config, spec)
+                        balance += rec.pnl_money
+                        trades.append(rec)
                         open_pos = None
                         guard.check_equity(balance)
 
@@ -498,37 +528,10 @@ def run_backtest(
         last_close = closes[-1]
         last_spread = spreads[-1]
         exit_cost_price = 0.0 if open_pos.direction == 1 else _bar_cost_price(last_spread, config.extra_cost_points, spec)
-        exit_price = last_close if open_pos.direction == 1 else last_close + exit_cost_price
-        pnl = (
-            _price_diff_to_money(exit_price - open_pos.entry_price, open_pos.lots, spec)
-            if open_pos.direction == 1
-            else _price_diff_to_money(open_pos.entry_price - exit_price, open_pos.lots, spec)
-        )
-        cost_price_total = open_pos.entry_cost_price if open_pos.direction == 1 else exit_cost_price
-        total_cost_money = _price_diff_to_money(cost_price_total, open_pos.lots, spec)
-        balance += pnl
-        r_mult = pnl / open_pos.initial_risk_money if open_pos.initial_risk_money > 0 else 0.0
-        trades.append(
-            TradeRecord(
-                direction=open_pos.direction,
-                signal_time=open_pos.signal_time,
-                entry_time=open_pos.entry_time,
-                exit_time=last_time,
-                entry_price=open_pos.entry_price,
-                exit_price=exit_price,
-                sl_price=open_pos.sl_price,
-                tp_price=open_pos.tp_price,
-                lots=open_pos.lots,
-                initial_risk_money=open_pos.initial_risk_money,
-                entry_spread_pts=open_pos.entry_spread_pts,
-                exit_spread_pts=last_spread,
-                extra_cost_pts=config.extra_cost_points,
-                total_cost_money=total_cost_money,
-                pnl_money=pnl,
-                r_multiple=r_mult,
-                exit_reason="END_OF_DATA",
-            )
-        )
+        raw_exit = last_close if open_pos.direction == 1 else last_close + exit_cost_price
+        rec = _close_position(open_pos, raw_exit, "END_OF_DATA", last_time, last_spread, exit_cost_price, config, spec)
+        balance += rec.pnl_money
+        trades.append(rec)
         equity_values[-1] = balance
 
     equity_series = pd.Series(equity_values, index=df.index, name="equity")
@@ -565,6 +568,8 @@ def run_backtest(
         "avg_win_r": round(float(win_r.mean()), 3) if len(win_r) else 0.0,
         "avg_loss_r": round(float(loss_r.mean()), 3) if len(loss_r) else 0.0,
         "total_cost_money": round(sum(t.total_cost_money for t in trades), 2),
+        "total_slippage_money": round(sum(t.slippage_money for t in trades), 2),
+        "total_commission_money": round(sum(t.commission_money for t in trades), 2),
         "avg_entry_spread_pts": round(float(np.mean([t.entry_spread_pts for t in trades])), 1) if trades else 0.0,
         "exit_reasons": exit_counts,
         "daily_breaker_trips": guard.trip_count,
