@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-24 18:59 WIB
+- **Terakhir diperbarui**: 2026-12-24 19:14 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: Fase 3A selesai (Engine biaya realistis v2.0, `18/18` test, & diagnostik 6 tahun IS v2.0 `2018–2023`) — menunggu review sebelum `git commit` & pivot timeframe/strategi v2.0
+- **Tahap**: Fase 3B selesai (`V2-A H4` & `V2-B D1` positif lintas 6 tahun IS v2.0 `2018–2023`, `22/22` unit test, Holdout `>= 2024` terkunci) — menunggu review sebelum `git commit` & lanjut Fase 3C
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -19,33 +19,37 @@
   - `457e8fc` — checkpoint komparasi Breakout vs Pullback IS
   - `694b9da` — checkpoint pra-OOS Fase 2C
   - `5553b00` — penutupan v1.0 (`FAIL / Do Not Deploy`) & update `README.md`
-  - `a30e94e` — **checkpoint fetcher H1 multi-tahun (`2018–2026`, `52.977` bar)**
-- **Fase 3A — Engine v2.0 & Diagnostik IS v2.0 (`2018–2023`, Holdout `>= 2024` TERKUNCI — belum di-commit)**:
-  - `src/backtest.py` di-upgrade secara *backward-compatible*: `sanitize_spread_causal()`, `max_spread_atr_ratio`, `slippage_points` (dipotong langsung dari PnL dengan SL/TP di-anchor ke harga *pre-slippage*), `commission_per_lot`, helper `_close_position()`, `load_h1_multiyear_in_sample()` (`<= 2023-12-31 23:00 UTC`), serta perbaikan warning `day_of_week`.
-  - **`pytest -v`**: **`18 passed in 6.27s`** (`0` warning; seluruh 14 test v1.0 lolos tanpa diubah + 4 test baru v2.0).
-  - Protokol v2.0: `docs/01-hypotheses/05-v2-multiyear-protocol.md`.
-  - Diagnostik 6 tahun (`src/diagnose_v2_is.py`, `35.322` bar H1 `2018-01-02` → `2023-12-29 UTC`, `slip=50 pts/sisi`, `max_spr/ATR=0,15`):
-    - **Combined 50/50 OFF**: **`-22,87%`**, `ShpD -0,583`, DD `28,05%`, `1.811` trade, WR `31,8%`, PF `0,902`, Exp `-0,058R`, `SLg=4`, `TPg=11`, `worstR -1,621R`, `cost$=$4.065,18` (`slip$=$1.135,50`).
-    - **Combined 50/50 ON (`Friday flat`)**: **`-23,46%`**, `ShpD -0,631`, DD `28,67%`, `1.775` trade, WR `33,0%`, PF `0,894`, Exp `-0,062R`, **`SLg=0`**, `TPg=4`, **`worstR -1,045R`**.
-    - **Temuan kunci**: Net PnL gabungan `A+B` = `-$4.581,28` sementara total biaya = `$4.065,18` (`88,7%` rugi akibat biaya; edge kotor H1 ≈ `0,00R`!). Tidak ada asimetri *Long* vs *Short* (`-0,061R` vs `-0,054R`). Hanya `2022–2023` yang sedikit positif; `2018–2021` semuanya negatif.
-    - **Uji stres slippage 100% responsif**: `0 / 50 / 100 / 150 pts/sisi` → `-17,61%` / `-23,46%` / `-28,29%` / `-32,36%` (`slip$ = $0 / $1.166 / $2.253 / $3.261`).
-    - Buy & Hold `2018–2023`: `+56,25%` D (`+57,48%` H), `ShpD +0,531`, Max DD `21,36%`.
-  - Artefak hasil: `results/v2_is_regime_diagnostics.png`, `results/v2_is_regime_diagnostics.json`, `docs/02-backtest-logs/05-v2-is-baseline-diagnostics.md`.
+  - `a30e94e` — checkpoint fetcher H1 multi-tahun (`2018–2026`, `52.977` bar)
+  - `d94916f` — **checkpoint Fase 3A** (model biaya realistis v2.0 & diagnostik 6 tahun H1 IS)
+- **Fase 3B — Resampler Kausal, Trailing/Channel Exit, & Evaluasi `H4`/`D1` (IS v2.0 `2018–2023`, Holdout `>= 2024` TERKUNCI — belum di-commit)**:
+  - `src/data_utils.py` dibuat (`resample_ohlcv_causal` untuk `'4h'` & `'1D'`, **`spread=first`**, `d1_session_offset_hours=2` NY-rollover agar `310` stub candle Minggu malam tergabung ke Senin).
+  - `src/backtest.py` diperluas secara *backward-compatible*: `tp_price=None` (*uncapped*), Chandelier ATR `trailing_atr_mult` (ratchet kausal `extreme_price` pasca-exit bar), kolom `trail_stop_long`/`trail_stop_short`, label `TRAIL_SL`/`TRAIL_GAP`, serta metrik `gross_pnl_money`, `net_pnl_money`, `avg_hold_days`, `median_r`, `p90_r`, `max_r`, `worst_r`.
+  - **`pytest -v`**: **`22 passed in 6.31s`** (`0` warning; seluruh 18 test lama + 4 test baru).
+  - Hipotesis pre-registered & kode: `docs/01-hypotheses/06-v2-higher-tf-trend-following.md`, `src/strategy_trend_v2.py`, `src/evaluate_v2_is.py`.
+  - **Hasil IS v2.0 (`2018–2023`, `slip=50 pts/sisi`, `max_spr/ATR=0,15`, `H4 FF=OFF`)**:
+    - **V2-A (`H4` Chandelier)**: Gross `+$1.834,86`, Cost `$263,58`, Net **`+$1.571,28` (`+15,71%`)**, CAGR `+2,47%`, `ShpD +0,605`, DD `7,96%`, `237` trade, WR `34,6%`, PF **`1,298`**, Exp **`+0,138R`**, `maxR +12,219R`, `worstR -1,015R`, hold `3,5d`, `spr/ATR 0,0335`.
+    - **V2-B (`D1` Turtle S1)**: Gross `+$401,92`, Cost `$16,95`, Net **`+$384,97` (`+3,85%`)**, CAGR `+0,63%`, `ShpD +0,366`, DD **`2,38%`**, `41` trade\* (`skipped_min_lot=36`), WR `36,6%`, PF **`1,549`**, Exp **`+0,168R`**, `maxR +5,010R`, `worstR -1,005R`, hold `22,1d`, `spr/ATR 0,0126`.
+    - **Combined 50/50**: Gross `+$2.236,78`, Cost **`$280,52`** (**14,5× lebih rendah** dari H1 `$4.065`!), Net **`+$1.956,25` (`+9,74%`)**, `ShpD +0,623` (vs B&H `+0,597`), DD **`4,53%`** (vs B&H `21,34%`), PF **`1,327`**, Exp **`+0,142R`**, korelasi `+0,3637`.
+    - **4/6 tahun positif** (`2018: +0,38%`, `2019: +3,17%`, `2020: +5,20%`, `2023: +2,70%`; choppy `2021: -1,48%`, `2022: -0,62%`).
+    - **Stres slippage (`0 / 50 / 100 / 150 pts/sisi`)**: `+10,19%` / `+9,74%` / `+9,38%` / **`+9,13%`** (`PF 1,346 → 1,302`).
+    - **Asimetri Long vs Short (pooled)**: `LONG` **`+$1.922,64` (`PF 1,564`, `+0,254R`)** vs `SHORT` `+$33,61` (`PF 1,013`, `+0,001R`; H4 Short masih `PF 1,088`).
+    - **`H4 Friday flat = ON`**: merusak *edge* (`+15,71% → +3,42%`, `ShpD 0,605 → 0,177`) — **wajib `OFF`** untuk `H4`/`D1`.
+  - Artefak hasil: `results/v2_higher_tf_is.png`, `results/v2_higher_tf_is.json`, `docs/02-backtest-logs/06-v2-higher-tf-is.md`.
 
 ### Belum Dimulai / Menunggu
-- Review hasil Fase 3A sebelum `git commit` Bagian B/C.
-- **Fase 3B (Hipotesis & Eksperimen v2.0 di IS `2018–2023`)**: pindah ke timeframe lebih tinggi (**`H4` / `D1`** hasil resample kausal dari `xauusd_h1_multiyear.csv`) dengan strategi *low-turnover trend-following / breakout* (`trailing stop` / tanpa TP ketat `3 ATR`) untuk menekan rasio biaya terhadap ATR.
+- Review hasil Fase 3B sebelum `git commit` Bagian B/C.
+- **Fase 3C (Penyempurnaan Terarah di IS `2018–2023`)**: cek efek `skipped_min_lot=36` pada `V2-B (D1)` (profil Cent / risiko `1,0%`), uji filter rezim sederhana (untuk tahun sideways `2021–2022`), uji asimetri risiko *Long/Short*, dan siapkan *freeze* akhir sebelum membuka **Holdout v2.0 (`>= 2024-01-01 UTC`)**.
 
 ## Blocker & Catatan Teknis
 - Tidak ada blocker teknis.
-- **Holdout v2.0 (`>= 2024-01-01 UTC`) tetap terkunci rapat** (dan catat bahwa sebagian `2025–2026` pernah terlihat di v1.0, sehingga validasi murni akhir tetap di MT5 Demo Forward Test).
-- **Kesimpulan tegas**: keluarga strategi H1 `1,5/3,0 ATR` (`~300` trade/tahun) **gagal** secara struktural di 6 tahun segar `2018–2023` — jangan di-tuning di H1 lagi; lakukan pivot arsitektur ke timeframe lebih tinggi (`H4`/`D1`) dan *trend-following* ber-turnover rendah.
-- `git commit` Bagian B/C (`src/backtest.py`, `src/diagnose_v2_is.py`, `tests/test_backtest.py`, `results/v2_is_regime_diagnostics.*`, `docs/01-hypotheses/05-v2-multiyear-protocol.md`, `docs/02-backtest-logs/05-v2-is-baseline-diagnostics.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
+- **Perhatian ukuran lot `V2-B (D1)`**: pada modal `$10.000` Standard USD (`0,5%` = `$50`), `36` sinyal `D1` terlewat karena `2,0 × ATR(D1) > $50/oz` (terutama 2020). Gunakan profil Standard Cent (`XAUUSDc`) atau risiko `1,0%` saat mengevaluasi `V2-B` murni di Fase 3C.
+- **Holdout v2.0 (`>= 2024-01-01 UTC`) tetap terkunci rapat.**
+- `git commit` Bagian B/C (`src/data_utils.py`, `src/backtest.py`, `src/strategy_trend_v2.py`, `src/evaluate_v2_is.py`, `tests/test_backtest.py`, `results/v2_higher_tf_is.*`, `docs/01-hypotheses/06-v2-higher-tf-trend-following.md`, `docs/02-backtest-logs/06-v2-higher-tf-is.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
 
 ## Langkah Berikutnya
-1. **Review & Commit Fase 3A**: Review upgrade `backtest.py`, `18/18` unit test, laporan `05-v2-is-baseline-diagnostics.md`, dan grafik; lalu commit & push.
-2. **Fase 3B — Riset Strategi Low-Turnover `H4` / `D1` (IS v2.0 `2018–2023`)**: Pre-register hipotesis `H4`/`D1` (*Donchian + ATR trailing stop* atau *Time-Series Momentum / volatility targeting*) dan uji dengan engine biaya realistis v2.0 (`slip=50 pts/sisi`).
-3. **Evaluasi Lapis 2 & Rolling Walk-Forward**: Uji ulang *regime filter* / *AI Meta-Labeling* hanya bila baseline `H4`/`D1` menunjukkan *edge* bersih positif lintas rezim di `2018–2023`.
+1. **Review & Commit Fase 3B**: Review laporan `06-v2-higher-tf-is.md`, grafik `v2_higher_tf_is.png`, dan kode baru, lalu commit & push.
+2. **Fase 3C (IS v2.0 `2018–2023`)**: Evaluasi `V2-B (D1)` tanpa halangan `min_lot`, bandingkan `risk 0,5% vs 1,0%` (DD saat ini hanya `4,53%`), uji asimetri bobot *Long/Short* & filter rezim tren/volatilitas sederhana (tanpa *grid search*).
+3. **Final Freeze v2.0 & Holdout (`2024–2026`, embargo `48` bar)**: Bekukan kandidat terbaik untuk satu kali evaluasi Holdout sebelum masuk *forward test* MT5 Demo.
 
 ## Log Handoff
 
@@ -62,3 +66,4 @@
 | 2026-12-24 16:36 | Antigravity | Checkpoint pra-OOS di-commit & push (`694b9da`). One-Shot OOS Frozen v1.0 selesai: **`FAIL`** (`-1.46%`, PF `0.897`, `ShpD252 -0.615`, DD `2.41%`, `worstR -1.000R`; B&H `-12.59%`). File core tidak diubah; tanpa `git commit`. | `docs/01-hypotheses/04-v1-freeze-and-oos-criteria.md`, `src/evaluate_oos.py`, `results/v1_oos_evaluation.png`, `results/v1_oos_summary.json`, `docs/02-backtest-logs/04-v1-oos-evaluation.md`, `docs/00-context/STATUS.md` | Review hasil OOS & commit; tarik histori H1 multi-tahun untuk riset v2.0 lintas rezim. |
 | 2026-12-24 18:43 | Antigravity | Tutup v1.0 & push (`5553b00`). Temukan akar sensitivitas biaya (SL/TP di-anchor ke `entry_price` tanpa exit slippage → hanya 6 trade `FRIDAY_FLAT` berubah `-$1,35`). Tarik `data/xauusd_h1_multiyear.csv` (`52.977` bar, `2018-01-02` → `2026-12-24 UTC`, `0` gap besar, `21` bar `spread==0`). Tanpa `git commit` Bagian B/C. | `src/mt5_client.py`, `docs/00-context/STATUS.md` | Review & commit; perbaiki model biaya v2.0 & mulai EDA/Walk-Forward lintas rezim `2018–2026`. |
 | 2026-12-24 18:59 | Antigravity | Checkpoint fetcher multi-tahun (`a30e94e`). Upgrade `backtest.py` (sanitasi spread kausal, `max_spread_atr_ratio`, slippage/komisi langsung ke PnL; `pytest` 18/18 passed, 0 warning). Diagnostik 6 tahun IS v2.0 (`2018–2023`, Holdout `>=2024` terkunci): Combined 50/50 `-22,87%` OFF / `-23,46%` ON (88,7% rugi dari biaya, edge kotor H1 ≈ 0R). Tanpa `git commit`. | `src/backtest.py`, `src/diagnose_v2_is.py`, `tests/test_backtest.py`, `docs/01-hypotheses/05-v2-multiyear-protocol.md`, `docs/02-backtest-logs/05-v2-is-baseline-diagnostics.md`, `results/v2_is_regime_diagnostics.*`, `docs/00-context/STATUS.md` | Review & commit Fase 3A; pivot ke strategi *low-turnover* timeframe **`H4`/`D1`** di IS `2018–2023`. |
+| 2026-12-24 19:14 | Antigravity | Checkpoint Fase 3A (`d94916f`). Buat `data_utils.py` (`spread=first`, `D1` NY-aligned `+2h`), perluas `backtest.py` (`tp_price=None`, Chandelier ATR & channel ratchet), `pytest` `22/22` passed (0 warning). Fase 3B IS `2018–2023`: **Combined 50/50 (`V2-A H4` + `V2-B D1`) `+9,74%`, `ShpD +0,623`, DD `4,53%`, PF `1,327`, Cost `$280,52`** (`14,5×` < H1!). Tanpa `git commit`. | `src/data_utils.py`, `src/backtest.py`, `src/strategy_trend_v2.py`, `src/evaluate_v2_is.py`, `tests/test_backtest.py`, `results/v2_higher_tf_is.*`, `docs/01-hypotheses/06-v2-higher-tf-trend-following.md`, `docs/02-backtest-logs/06-v2-higher-tf-is.md`, `docs/00-context/STATUS.md` | Review & commit Fase 3B; lanjut Fase 3C (atasi `min_lot=36` di `D1`, evaluasi filter rezim / asimetri *Long/Short*). |

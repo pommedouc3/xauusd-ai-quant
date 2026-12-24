@@ -95,6 +95,8 @@ class BacktestConfig:
     commission_per_lot: float = 0.0        # Round-trip USD commission per 1.00 lot deducted from PnL
     max_spread_atr_ratio: float | None = None  # If set, replaces static max_spread_points check
     spread_fallback_points: float = DEFAULT_SPREAD_FALLBACK_POINTS
+    # v2.1 trailing stop option (backward-compatible default = None):
+    trailing_atr_mult: float | None = None  # Causal Chandelier ATR stop using extreme price since entry
 
 
 @dataclass
@@ -108,7 +110,7 @@ class TradeRecord:
     entry_price: float
     exit_price: float
     sl_price: float
-    tp_price: float
+    tp_price: float | None
     lots: float
     initial_risk_money: float
     entry_spread_pts: float
@@ -129,12 +131,14 @@ class _OpenPosition:
     entry_time: pd.Timestamp
     entry_price: float
     sl_price: float
-    tp_price: float
+    tp_price: float | None
     lots: float
     initial_risk_money: float
     entry_spread_pts: float
     entry_cost_price: float
     entry_slip_price: float = 0.0
+    initial_sl_price: float = 0.0
+    extreme_price: float = 0.0
 
 
 def load_h1_in_sample(path: Path = H1_PATH, is_end_utc: pd.Timestamp = IS_END_UTC) -> pd.DataFrame:
@@ -186,17 +190,21 @@ def _resolve_exit_on_bar(
     - SHORT entered at Bid (Bid_open), exits at Ask (OHLC quotes + cost).
     """
     if pos.direction == 1:
+        is_trailed = pos.sl_price > pos.initial_sl_price + 1e-12
+        sl_label = "TRAIL_SL" if is_trailed else "SL"
+        sl_gap_label = "TRAIL_GAP" if is_trailed else "SL_GAP"
         # Check adverse gap / SL first.
         if bar_open <= pos.sl_price:
-            return bar_open, "SL_GAP", 0.0
+            return bar_open, sl_gap_label, 0.0
         sl_hit = bar_low <= pos.sl_price
-        tp_hit = bar_high >= pos.tp_price
+        tp_hit = (pos.tp_price is not None) and (bar_high >= pos.tp_price)
         if sl_hit:
-            return pos.sl_price, "SL", 0.0
-        if bar_open >= pos.tp_price:
-            return bar_open, "TP_GAP", 0.0
-        if tp_hit:
-            return pos.tp_price, "TP", 0.0
+            return pos.sl_price, sl_label, 0.0
+        if pos.tp_price is not None:
+            if bar_open >= pos.tp_price:
+                return bar_open, "TP_GAP", 0.0
+            if tp_hit:
+                return pos.tp_price, "TP", 0.0
         return None
 
     # SHORT: exit evaluated on simulated Ask = Bid + (bar_spread + extra_cost).
@@ -204,17 +212,21 @@ def _resolve_exit_on_bar(
     ask_open = bar_open + exit_cost
     ask_high = bar_high + exit_cost
     ask_low = bar_low + exit_cost
+    is_trailed = pos.sl_price < pos.initial_sl_price - 1e-12
+    sl_label = "TRAIL_SL" if is_trailed else "SL"
+    sl_gap_label = "TRAIL_GAP" if is_trailed else "SL_GAP"
 
     if ask_open >= pos.sl_price:
-        return ask_open, "SL_GAP", exit_cost
+        return ask_open, sl_gap_label, exit_cost
     sl_hit = ask_high >= pos.sl_price
-    tp_hit = ask_low <= pos.tp_price
+    tp_hit = (pos.tp_price is not None) and (ask_low <= pos.tp_price)
     if sl_hit:
-        return pos.sl_price, "SL", exit_cost
-    if ask_open <= pos.tp_price:
-        return ask_open, "TP_GAP", exit_cost
-    if tp_hit:
-        return pos.tp_price, "TP", exit_cost
+        return pos.sl_price, sl_label, exit_cost
+    if pos.tp_price is not None:
+        if ask_open <= pos.tp_price:
+            return ask_open, "TP_GAP", exit_cost
+        if tp_hit:
+            return pos.tp_price, "TP", exit_cost
     return None
 
 
@@ -283,7 +295,7 @@ def _close_position(
 ) -> TradeRecord:
     """Finalize trade with direct adverse slippage on SL/market exits and round-trip commission."""
     slip_price = float(config.slippage_points) * spec.point
-    apply_exit_slip = reason in {"SL", "SL_GAP", "FRIDAY_FLAT", "END_OF_DATA"}
+    apply_exit_slip = reason in {"SL", "SL_GAP", "TRAIL_SL", "TRAIL_GAP", "FRIDAY_FLAT", "END_OF_DATA"}
     exit_slip_price = slip_price if apply_exit_slip else 0.0
 
     if open_pos.direction == 1:
@@ -341,6 +353,11 @@ def run_backtest(
 
     if config.max_spread_atr_ratio is not None and "atr14" not in signals_df.columns:
         raise ValueError("Kolom 'atr14' wajib ada di signals_df saat max_spread_atr_ratio diaktifkan.")
+    if config.trailing_atr_mult is not None:
+        if config.trailing_atr_mult <= 0 or not math.isfinite(config.trailing_atr_mult):
+            raise ValueError(f"trailing_atr_mult harus > 0, diterima: {config.trailing_atr_mult}")
+        if "atr14" not in signals_df.columns:
+            raise ValueError("Kolom 'atr14' wajib ada di signals_df saat trailing_atr_mult diaktifkan.")
 
     guard = DailyLossGuard(max_daily_loss_pct=config.risk.max_daily_loss_pct)
     balance = float(config.initial_equity)
@@ -368,6 +385,12 @@ def run_backtest(
     sl_dist_arr = signals_df["sl_distance"].to_numpy(dtype=float)
     tp_dist_arr = signals_df["tp_distance"].to_numpy(dtype=float)
     atr_arr = signals_df["atr14"].to_numpy(dtype=float) if "atr14" in signals_df.columns else None
+    trail_long_arr = (
+        signals_df["trail_stop_long"].to_numpy(dtype=float) if "trail_stop_long" in signals_df.columns else None
+    )
+    trail_short_arr = (
+        signals_df["trail_stop_short"].to_numpy(dtype=float) if "trail_stop_short" in signals_df.columns else None
+    )
     slip_price = float(config.slippage_points) * spec.point
 
     for i in range(1, len(df)):
@@ -388,7 +411,30 @@ def run_backtest(
 
         exited_this_bar = False
 
-        # 2. If position already open from earlier bar, check Friday flat first then SL/TP.
+        # 2. If position already open from earlier bar, ratchet causal trailing stop using bar i-1 data.
+        if open_pos is not None:
+            if open_pos.direction == 1:
+                if trail_long_arr is not None:
+                    cand_ch = float(trail_long_arr[i - 1])
+                    if math.isfinite(cand_ch):
+                        open_pos.sl_price = max(open_pos.sl_price, cand_ch)
+                if config.trailing_atr_mult is not None and atr_arr is not None:
+                    prev_atr = float(atr_arr[i - 1])
+                    if math.isfinite(prev_atr) and prev_atr > 0:
+                        cand_atr = open_pos.extreme_price - config.trailing_atr_mult * prev_atr
+                        open_pos.sl_price = max(open_pos.sl_price, cand_atr)
+            else:
+                if trail_short_arr is not None:
+                    cand_ch = float(trail_short_arr[i - 1])
+                    if math.isfinite(cand_ch):
+                        open_pos.sl_price = min(open_pos.sl_price, cand_ch)
+                if config.trailing_atr_mult is not None and atr_arr is not None:
+                    prev_atr = float(atr_arr[i - 1])
+                    if math.isfinite(prev_atr) and prev_atr > 0:
+                        cand_atr = open_pos.extreme_price + config.trailing_atr_mult * prev_atr
+                        open_pos.sl_price = min(open_pos.sl_price, cand_atr)
+
+        # Check Friday flat first then SL/TP (worst-case intra-bar: SL wins ties).
         if (
             open_pos is not None
             and config.friday_flat_enabled
@@ -454,7 +500,7 @@ def run_backtest(
                 skipped_spread += 1
             elif not guard.can_open_new_trade(balance):
                 skipped_daily_limit += 1
-            elif not (math.isfinite(sl_dist) and sl_dist > 0 and math.isfinite(tp_dist) and tp_dist > 0):
+            elif not (math.isfinite(sl_dist) and sl_dist > 0):
                 skipped_min_lot += 1
             else:
                 lots = calculate_lot_size(
@@ -466,18 +512,19 @@ def run_backtest(
                 if lots <= 0:
                     skipped_min_lot += 1
                 else:
+                    has_tp = math.isfinite(tp_dist) and tp_dist > 0
                     entry_cost_price = _bar_cost_price(bar_spread, config.extra_cost_points, spec)
                     if prev_sig == 1:
                         # Anchor SL/TP to pre-slippage market Ask so slippage strictly reduces PnL & R.
                         ref_entry_price = bar_open + entry_cost_price
                         sl_price = ref_entry_price - sl_dist
-                        tp_price = ref_entry_price + tp_dist
+                        tp_price: float | None = (ref_entry_price + tp_dist) if has_tp else None
                         entry_price = ref_entry_price + slip_price
                     else:
                         # Anchor SL/TP to pre-slippage market Bid so slippage strictly reduces PnL & R.
                         ref_entry_price = bar_open
                         sl_price = ref_entry_price + sl_dist
-                        tp_price = ref_entry_price - tp_dist
+                        tp_price = (ref_entry_price - tp_dist) if has_tp else None
                         entry_price = ref_entry_price - slip_price
 
                     init_risk = loss_per_lot(sl_dist, spec) * lots
@@ -493,6 +540,8 @@ def run_backtest(
                         entry_spread_pts=bar_spread,
                         entry_cost_price=entry_cost_price if prev_sig == 1 else 0.0,
                         entry_slip_price=slip_price,
+                        initial_sl_price=sl_price,
+                        extreme_price=bar_open,
                     )
 
                     # Because entry fills at open[i], price can hit SL/TP within bar i itself.
@@ -513,7 +562,14 @@ def run_backtest(
                         open_pos = None
                         guard.check_equity(balance)
 
-        # 4. End-of-bar mark-to-market equity snapshot and breaker update.
+        # 4. Update trailing extreme strictly AFTER bar i exit checks (used from bar i+1 onward).
+        if open_pos is not None:
+            if open_pos.direction == 1:
+                open_pos.extreme_price = max(open_pos.extreme_price, bar_high)
+            else:
+                open_pos.extreme_price = min(open_pos.extreme_price, bar_low)
+
+        # End-of-bar mark-to-market equity snapshot and breaker update.
         close_eq = balance + (
             _unrealized_pnl(open_pos, bar_close, bar_spread, config.extra_cost_points, spec)
             if open_pos is not None
@@ -552,10 +608,17 @@ def run_backtest(
     for t in trades:
         exit_counts[t.exit_reason] = exit_counts.get(t.exit_reason, 0) + 1
 
+    total_cost_money = sum(t.total_cost_money for t in trades)
+    net_pnl_money = sum(t.pnl_money for t in trades)
+    gross_pnl_money = net_pnl_money + total_cost_money
+    hold_days = [(t.exit_time - t.entry_time).total_seconds() / 86_400.0 for t in trades]
+
     metrics: dict[str, Any] = {
         "initial_equity": round(config.initial_equity, 2),
         "final_equity": round(balance, 2),
         "net_profit": round(balance - config.initial_equity, 2),
+        "gross_pnl_money": round(gross_pnl_money, 2),
+        "net_pnl_money": round(net_pnl_money, 2),
         **curve_metrics,
         "total_trades": len(trades),
         "long_trades": sum(1 for t in trades if t.direction == 1),
@@ -567,7 +630,12 @@ def run_backtest(
         "expectancy_r": round(float(r_mults.mean()), 3) if len(r_mults) else 0.0,
         "avg_win_r": round(float(win_r.mean()), 3) if len(win_r) else 0.0,
         "avg_loss_r": round(float(loss_r.mean()), 3) if len(loss_r) else 0.0,
-        "total_cost_money": round(sum(t.total_cost_money for t in trades), 2),
+        "median_r": round(float(np.median(r_mults)), 3) if len(r_mults) else 0.0,
+        "p90_r": round(float(np.percentile(r_mults, 90)), 3) if len(r_mults) else 0.0,
+        "max_r": round(float(np.max(r_mults)), 3) if len(r_mults) else 0.0,
+        "worst_r": round(float(np.min(r_mults)), 3) if len(r_mults) else 0.0,
+        "avg_hold_days": round(float(np.mean(hold_days)), 2) if hold_days else 0.0,
+        "total_cost_money": round(total_cost_money, 2),
         "total_slippage_money": round(sum(t.slippage_money for t in trades), 2),
         "total_commission_money": round(sum(t.commission_money for t in trades), 2),
         "avg_entry_spread_pts": round(float(np.mean([t.entry_spread_pts for t in trades])), 1) if trades else 0.0,

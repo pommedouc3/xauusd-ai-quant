@@ -17,6 +17,7 @@ from src.backtest import (
     run_backtest,
     sanitize_spread_causal,
 )
+from src.data_utils import resample_ohlcv_causal
 from src.risk_manager import (
     DailyLossGuard,
     EXNESS_XAUUSDC_SPEC,
@@ -422,3 +423,178 @@ def test_v2_is_loader_enforces_hard_cutoff() -> None:
     assert not df_v2.empty
     assert df_v2["time"].max() <= V2_IS_END_UTC
     assert (df_v2["spread"] > 0).all()
+
+
+def test_resample_ohlcv_causal_no_look_ahead_and_first_spread() -> None:
+    # Build two H4 buckets on Sunday 22:00-23:00 (20:00 bucket) + Monday 00:00-03:00 (00:00 bucket)
+    rows = [
+        {"time": "2023-01-08T22:00:00Z", "open": 1860.0, "high": 1865.0, "low": 1859.0, "close": 1863.0, "tick_volume": 100, "spread": 250},
+        {"time": "2023-01-08T23:00:00Z", "open": 1863.0, "high": 1866.0, "low": 1861.0, "close": 1864.0, "tick_volume": 120, "spread": 900},
+        {"time": "2023-01-09T00:00:00Z", "open": 1864.0, "high": 1868.0, "low": 1862.0, "close": 1867.0, "tick_volume": 200, "spread": 200},
+        {"time": "2023-01-09T01:00:00Z", "open": 1867.0, "high": 1870.0, "low": 1865.0, "close": 1869.0, "tick_volume": 210, "spread": 600},
+        {"time": "2023-01-09T02:00:00Z", "open": 1869.0, "high": 1872.0, "low": 1866.0, "close": 1871.0, "tick_volume": 220, "spread": 700},
+        {"time": "2023-01-09T03:00:00Z", "open": 1871.0, "high": 1875.0, "low": 1870.0, "close": 1874.0, "tick_volume": 230, "spread": 800},
+    ]
+    df_h1 = _make_ohlcv(rows)
+
+    h4 = resample_ohlcv_causal(df_h1, "4h")
+    assert len(h4) == 2
+    assert h4.loc[0, "time"].hour == 20
+    # Spread MUST be opening H1 bar's spread (250 and 200), NEVER mean or max!
+    assert h4.loc[0, "spread"] == pytest.approx(250.0)
+    assert h4.loc[1, "spread"] == pytest.approx(200.0)
+    assert h4.loc[1, "tick_volume"] == pytest.approx(860.0)
+
+    # Mutate future H1 bars inside bucket 1 (01:00-03:00) -> open and spread of bucket 1 MUST NOT change.
+    df_mut = df_h1.copy()
+    df_mut.loc[3:, ["spread"]] = 1500
+    df_mut.loc[3:, ["open", "high", "low", "close"]] = 2500.0
+    h4_mut = resample_ohlcv_causal(df_mut, "4h")
+    pd.testing.assert_series_equal(h4.iloc[0], h4_mut.iloc[0], check_exact=True)
+    assert h4_mut.loc[1, "open"] == pytest.approx(h4.loc[1, "open"])
+    assert h4_mut.loc[1, "spread"] == pytest.approx(h4.loc[1, "spread"])
+
+    # NY-rollover D1 (offset=+2h) merges Sunday 22:00-23:00 UTC into Monday 2023-01-09 session!
+    d1_ny = resample_ohlcv_causal(df_h1, "1D", d1_session_offset_hours=2)
+    assert len(d1_ny) == 1
+    assert d1_ny.loc[0, "time"] == pd.Timestamp("2023-01-09T00:00:00Z")
+    assert d1_ny.loc[0, "open"] == pytest.approx(1860.0)
+    assert d1_ny.loc[0, "spread"] == pytest.approx(250.0)
+
+    # Strict UTC midnight D1 yields 2 bars (Sunday stub + Monday).
+    d1_utc = resample_ohlcv_causal(df_h1, "1D", d1_session_offset_hours=0)
+    assert len(d1_utc) == 2
+
+
+def test_trailing_stop_ratchets_monotonically_and_is_causal() -> None:
+    # Long enters at bar 1 open (4000.20), initial SL=3980.20, no fixed TP, trailing_atr_mult=3.0.
+    # Bar 1 rallies to 4060 -> after bar 1 close, stop ratchets to 4060 - 3*10 = 4030.
+    # Bar 2 pulls back slowly to 4035 while ATR doubles (stop candidate drops to 4060 - 3*20 = 4000) ->
+    # MUST NOT retreat below 4030!
+    # Bar 3 drops to 4025 -> MUST exit via TRAIL_SL at 4030 (locking ~+2.98R profit)!
+    df_base = _make_ohlcv(
+        [
+            {"time": "2023-01-09T04:00:00Z", "open": 4000.0, "high": 4002.0, "low": 3998.0, "close": 4000.0, "spread": 200},
+            {"time": "2023-01-09T08:00:00Z", "open": 4000.0, "high": 4060.0, "low": 3999.0, "close": 4055.0, "spread": 200},
+            {"time": "2023-01-09T12:00:00Z", "open": 4055.0, "high": 4058.0, "low": 4035.0, "close": 4040.0, "spread": 200},
+            {"time": "2023-01-09T16:00:00Z", "open": 4040.0, "high": 4042.0, "low": 4025.0, "close": 4028.0, "spread": 200},
+            {"time": "2023-01-10T00:00:00Z", "open": 4028.0, "high": 4030.0, "low": 4020.0, "close": 4025.0, "spread": 200},
+        ]
+    )
+    signals = pd.DataFrame(
+        {
+            "signal": [1, 0, 0, 0, 0],
+            "atr14": [10.0, 10.0, 20.0, 20.0, 20.0],
+            "sl_distance": [20.0, np.nan, np.nan, np.nan, np.nan],
+            "tp_distance": [np.nan, np.nan, np.nan, np.nan, np.nan],
+        },
+        index=df_base.index,
+    )
+    cfg = BacktestConfig(
+        extra_cost_points=0,
+        slippage_points=0.0,
+        commission_per_lot=0.0,
+        allowed_hours_utc=(0, 4, 8, 12, 16),
+        blocked_hours_utc=(20,),
+        trailing_atr_mult=3.0,
+    )
+    res_base = run_backtest(df_base, signals, EXNESS_XAUUSDM_SPEC, cfg)
+    assert len(res_base["trades"]) == 1
+    tr = res_base["trades"][0]
+    assert tr.tp_price is None
+    assert tr.exit_reason == "TRAIL_SL"
+    assert tr.exit_price == pytest.approx(4030.0)
+    assert tr.sl_price == pytest.approx(4030.0)
+    assert tr.pnl_money > 0
+
+    # Causality: distort bar 4 (after exit at bar 3) -> equity & trade up to bar 3 MUST stay identical.
+    df_mut = df_base.copy()
+    df_mut.loc[4, ["open", "high", "low", "close"]] = 9999.0
+    sig_mut = signals.copy()
+    sig_mut.loc[4, "atr14"] = 500.0
+    res_mut = run_backtest(df_mut, sig_mut, EXNESS_XAUUSDM_SPEC, cfg)
+    assert res_mut["trades"] == res_base["trades"]
+    pd.testing.assert_series_equal(
+        res_base["equity_curve"].iloc[:4],
+        res_mut["equity_curve"].iloc[:4],
+        check_exact=True,
+    )
+
+
+def test_channel_exit_uncapped_tp_with_slippage_and_commission() -> None:
+    df = _make_ohlcv(
+        [
+            {"time": "2023-01-09T00:00:00Z", "open": 1800.0, "high": 1805.0, "low": 1795.0, "close": 1800.0, "spread": 200},
+            {"time": "2023-01-10T00:00:00Z", "open": 1800.0, "high": 1900.0, "low": 1799.0, "close": 1895.0, "spread": 200},
+            {"time": "2023-01-11T00:00:00Z", "open": 1895.0, "high": 1920.0, "low": 1880.0, "close": 1915.0, "spread": 200},
+            {"time": "2023-01-12T00:00:00Z", "open": 1915.0, "high": 1918.0, "low": 1860.0, "close": 1865.0, "spread": 200},
+        ]
+    )
+    signals = pd.DataFrame(
+        {
+            "signal": [1, 0, 0, 0],
+            "atr14": [10.0, 10.0, 10.0, 10.0],
+            "sl_distance": [20.0, np.nan, np.nan, np.nan],
+            "tp_distance": [np.nan, np.nan, np.nan, np.nan],
+            # Bar 2 close raises channel stop to 1875.0 -> triggers TRAIL_SL on bar 3!
+            "trail_stop_long": [1770.0, 1785.0, 1875.0, 1850.0],
+            "trail_stop_short": [np.nan, np.nan, np.nan, np.nan],
+        },
+        index=df.index,
+    )
+    base_cfg = BacktestConfig(
+        extra_cost_points=0,
+        allowed_hours_utc=tuple(range(24)),
+        blocked_hours_utc=(),
+        slippage_points=0.0,
+        commission_per_lot=0.0,
+    )
+    cost_cfg = BacktestConfig(
+        extra_cost_points=0,
+        allowed_hours_utc=tuple(range(24)),
+        blocked_hours_utc=(),
+        slippage_points=50.0,
+        commission_per_lot=7.0,
+    )
+    res_base = run_backtest(df, signals, EXNESS_XAUUSDM_SPEC, base_cfg)
+    res_cost = run_backtest(df, signals, EXNESS_XAUUSDM_SPEC, cost_cfg)
+
+    t_b = res_base["trades"][0]
+    t_c = res_cost["trades"][0]
+    assert t_b.exit_reason == "TRAIL_SL"
+    assert t_b.r_multiple > 3.0  # Uncapped TP ran past 3R!
+    assert t_c.exit_reason == "TRAIL_SL"
+    assert t_c.exit_price == pytest.approx(1875.0 - 0.05)
+    assert t_c.pnl_money < t_b.pnl_money
+    assert res_cost["metrics"]["total_slippage_money"] > 0.0
+    assert res_cost["metrics"]["total_commission_money"] == pytest.approx(t_c.lots * 7.0)
+
+
+def test_metrics_include_gross_net_hold_and_r_distribution() -> None:
+    df = _make_ohlcv(
+        [
+            {"time": "2023-01-09T00:00:00Z", "open": 1800.0, "high": 1802.0, "low": 1798.0, "close": 1800.0, "spread": 200},
+            {"time": "2023-01-10T00:00:00Z", "open": 1800.0, "high": 1805.0, "low": 1799.0, "close": 1803.0, "spread": 200},
+            {"time": "2023-01-12T00:00:00Z", "open": 1803.0, "high": 1825.0, "low": 1802.0, "close": 1822.0, "spread": 200},
+        ]
+    )
+    signals = pd.DataFrame(
+        {
+            "signal": [1, 0, 0],
+            "sl_distance": [10.0, np.nan, np.nan],
+            "tp_distance": [20.0, np.nan, np.nan],
+        },
+        index=df.index,
+    )
+    cfg = BacktestConfig(
+        extra_cost_points=0,
+        slippage_points=50.0,
+        commission_per_lot=5.0,
+        allowed_hours_utc=tuple(range(24)),
+        blocked_hours_utc=(),
+    )
+    m = run_backtest(df, signals, EXNESS_XAUUSDM_SPEC, cfg)["metrics"]
+    assert m["gross_pnl_money"] - m["total_cost_money"] == pytest.approx(m["net_pnl_money"], abs=0.02)
+    assert m["avg_hold_days"] == pytest.approx(2.0)
+    for key in ("median_r", "p90_r", "max_r", "worst_r"):
+        assert key in m
