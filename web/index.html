@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#120709" />
+  <title>XAUUSD Shadow Desk — Frozen v2.0</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-title-row">
+          <h1>XAUUSD Shadow Desk</h1>
+          <span id="mode-badge" class="pill pill-neutral">OFFLINE</span>
+          <span id="conn-badge" class="pill pill-subtle">Read-Only</span>
+        </div>
+        <p class="subtitle">Frozen v2.0 &middot; V2-A (H4 Chandelier) + V2-B (D1 Turtle S1) &middot; Asymmetric 1.0L / 0.5S</p>
+      </div>
+      <div class="ticker-bar">
+        <div class="ticker-item">
+          <span class="label">Bid / Ask</span>
+          <span id="t-bidask" class="value mono">— / —</span>
+        </div>
+        <div class="ticker-item">
+          <span class="label">Spread</span>
+          <span id="t-spread" class="value mono">—</span>
+        </div>
+        <div class="ticker-item">
+          <span class="label">Spr/ATR H4 · D1</span>
+          <span id="t-spratr" class="value mono">—</span>
+        </div>
+        <div class="ticker-item">
+          <span class="label">Swap</span>
+          <span id="t-swap" class="value mono">—</span>
+        </div>
+        <button id="refresh-btn" class="btn-refresh" type="button">Refresh <span id="countdown">(10s)</span></button>
+      </div>
+    </header>
+
+    <main>
+      <section class="kpi-grid">
+        <article class="card kpi-card">
+          <span class="card-label">Equity &amp; ROI</span>
+          <div id="kpi-equity" class="kpi-value mono">$0.00</div>
+          <div id="kpi-roi" class="kpi-sub mono">ROI 0.00%</div>
+        </article>
+        <article class="card kpi-card">
+          <span class="card-label">Realized / Unrealized PnL</span>
+          <div id="kpi-pnl" class="kpi-value mono">$0.00</div>
+          <div id="kpi-swap" class="kpi-sub mono">Unreal $0.00 &middot; Swap $0.00</div>
+        </article>
+        <article class="card kpi-card">
+          <span class="card-label">Win Rate &amp; Profit Factor</span>
+          <div id="kpi-wr" class="kpi-value mono">0.0%</div>
+          <div id="kpi-pf" class="kpi-sub mono">PF — &middot; 0 trades</div>
+        </article>
+        <article class="card kpi-card">
+          <span class="card-label">Max Drawdown &amp; Kill Switch</span>
+          <div class="kpi-row">
+            <span id="kpi-dd" class="kpi-value mono">0.00%</span>
+            <span id="kpi-ks" class="pill pill-safe">SAFE</span>
+          </div>
+          <div id="kpi-ks-sub" class="kpi-sub">Batas DD 10.0% &middot; Daily 2.0%</div>
+        </article>
+      </section>
+
+      <section class="holding-section">
+        <div class="section-head">
+          <h2>Active Holding</h2>
+          <span id="last-updated" class="muted mono">Last update: —</span>
+        </div>
+        <div class="holding-grid">
+          <article class="card holding-card" id="hold-h4">
+            <div class="holding-head">
+              <h3>V2-A &middot; H4 Chandelier</h3>
+              <span class="pill pill-subtle mono">Magic 202604</span>
+            </div>
+            <div id="hold-h4-body" class="holding-empty">FLAT — Waiting for H4/D1 Signal</div>
+          </article>
+          <article class="card holding-card" id="hold-d1">
+            <div class="holding-head">
+              <h3>V2-B &middot; D1 Turtle S1</h3>
+              <span class="pill pill-subtle mono">Magic 202601</span>
+            </div>
+            <div id="hold-d1-body" class="holding-empty">FLAT — Waiting for H4/D1 Signal</div>
+          </article>
+        </div>
+      </section>
+
+      <section class="mid-grid">
+        <article class="card panel-card">
+          <div class="panel-head">
+            <h2>Shadow Equity Curve</h2>
+            <span id="eq-points-count" class="muted mono">0 points</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="equity-canvas"></canvas>
+            <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </article>
+        <article class="card panel-card">
+          <div class="panel-head">
+            <h2>V2-A (H4) vs V2-B (D1) Empirical Audit</h2>
+            <span class="muted">Live Forward Stats</span>
+          </div>
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Sleeve</th>
+                <th class="num">Trades</th>
+                <th class="num">Win Rate</th>
+                <th class="num">PF</th>
+                <th class="num">EV (R)</th>
+                <th class="num">PnL</th>
+              </tr>
+            </thead>
+            <tbody id="audit-body">
+              <tr><td colspan="6" class="empty-cell">Menunggu data run…</td></tr>
+            </tbody>
+          </table>
+          <div class="bar-meta" id="bar-meta"></div>
+        </article>
+      </section>
+
+      <section class="bottom-grid">
+        <article class="card panel-card">
+          <div class="panel-head">
+            <h2>Trade History</h2>
+            <div class="filters">
+              <div class="pill-group" id="filter-sleeve">
+                <button data-val="ALL" class="active" type="button">All</button>
+                <button data-val="V2A_H4" type="button">V2-A H4</button>
+                <button data-val="V2B_D1" type="button">V2-B D1</button>
+              </div>
+              <div class="pill-group" id="filter-dir">
+                <button data-val="ALL" class="active" type="button">All</button>
+                <button data-val="LONG" type="button">LONG</button>
+                <button data-val="SHORT" type="button">SHORT</button>
+              </div>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Sleeve</th>
+                  <th>Dir</th>
+                  <th>Entry (UTC)</th>
+                  <th>Exit (UTC)</th>
+                  <th class="num">Lot</th>
+                  <th class="num">Entry</th>
+                  <th class="num">Exit</th>
+                  <th class="num">Swap</th>
+                  <th class="num">PnL</th>
+                  <th class="num">R</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody id="trades-body">
+                <tr><td colspan="11" class="empty-cell">Belum ada trade tertutup.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card panel-card">
+          <div class="panel-head">
+            <h2>Recent Events Log</h2>
+            <span class="muted">Audit Trail</span>
+          </div>
+          <div id="events-list" class="events-list">
+            <div class="empty-cell">Belum ada event tercatat.</div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>

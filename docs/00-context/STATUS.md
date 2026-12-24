@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-24 23:58 WIB
+- **Terakhir diperbarui**: 2026-12-25 00:26 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: **One-Shot Holdout v2.0 SELESAI — `PASS (5/5)`** (`Frozen v2.0` commit `4b57366`, `25/25` unit test, core beku) — menunggu review sebelum `git commit` & masuk **Fase 4 (MT5 Demo Forward Test / Shadow Desk)**
+- **Tahap**: **Fase 4A selesai & siap checkpoint Git** (`Frozen v2.0` Shadow Runner + flag `--swap-free`, Dark Red `XAUUSD Shadow Desk`, `simulate_micro_cent.py`, `30/30` unit test)
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -23,38 +23,34 @@
   - `d94916f` — **checkpoint Fase 3A** (model biaya realistis v2.0 & diagnostik 6 tahun H1 IS)
   - `58e9360` — **checkpoint Fase 3B** (resampler kausal `H4`/`D1`, trailing stop engine, hasil IS v2.0 trend-following)
   - `4b57366` — **checkpoint Fase 3C / Pre-Holdout Freeze** (sizing `D1`, asimetri `1,0L/0,5S`, purged WF regime/AI v2.0 IS)
-- **Final Freeze v2.0 & One-Shot Holdout (`2024-01-05` → `2026-12-24 UTC`, belum di-commit)**:
-  - Pre-registration: `docs/01-hypotheses/08-v2-freeze-and-holdout-criteria.md`. Evaluator fail-closed: `src/evaluate_v2_holdout.py` (`GATE_EXIT_CODE=2` tanpa `--confirm-unlock-holdout`). File inti (`data_utils.py`, `backtest.py`, `risk_manager.py`, `strategy_trend_v2.py`) **tidak disentuh**.
-  - **`pytest -v`**: **`25 passed in 5,90s`** (`0` warning).
-  - **Papan Skor `Frozen v2.0` (`Combined 50/50 Asym 1,0L/0,5S`, `$50k @ 0,5%`, `slip=50 pts/sisi`, `FF=OFF`) — `PASS (5/5)`**:
-    - Total Return: **`+9,62%`** (`CAGR +3,14%`) `> 0,0%` ✅
-    - Profit Factor (w): **`1,906`** (`Sym PF 1,597`) `>= 1,15` ✅
-    - `Sharpe Daily √252`: **`1,267`** (`Sym MTM 0,930`, `B&H 0,982`) `>= 0,50` ✅
-    - Max DD Harian: **`1,70%`** (`B&H 34,66%`) `<= 10,0%` ✅
-    - Worst Single-Trade R (raw): **`-1,007R`** (`SL_GAP=0`, `TRAIL_GAP=1`, `daily_breaker=0`) `>= -2,00R` ✅
-  - **Pembanding & Breakdown**:
-    - `143` trade (`H4=120`, `D1=23`, `skip=6`), WR `44,8%`, Gross `+$9.363,26`, Cost **`$212,21`** (`2,27%` dari gross!), Net `+$9.151,06`, `corr +0,3934`, replay vs MTM `Sym` diff `+0,37 pp` (`+8,46%` vs `+8,09%`).
-    - `LONG`: `90` tr, WR `53,3%`, PF `2,530`, `+0,504R` | `SHORT`: `53` tr, WR `30,2%`, PF `0,681`, `-0,205R` raw (`0,5×` menekan rugi, tetapi membantu di `2026`).
-    - Per tahun: **`2024 +2,04%`** (`B&H +28,30%`), **`2025 +6,35%`** (`B&H +62,52%`), **`2026 +1,12%`** (`Sym +1,84%`, `B&H -15,81%`), **`H2-2026 +0,28%`** (`PF 1,136`, `DD 0,69%`, `B&H -9,54%`).
-    - **Stres slippage (`0/50/100/150 pts/sisi`)**: `+9,69% / +9,62% / +9,55% / +9,48%` (`PF 1,917 → 1,884`).
-    - **Dampak modal kecil `$10k @ 0,5%`**: `+3,61%` karena **`skip=232` (`H4=129`, `D1=103`)** saat harga emas `$1.984–$5.595/oz`.
-    - **Modal `XAUUSDc` aktual Holdout (`0,5%` risk, `P95/Max`)**: `H4` **`$218/$721`**, `D1` **`$645/$911`** (`P90 = $463`).
-  - Artefak: `results/v2_holdout_evaluation.png`, `results/v2_holdout_summary.json`, `docs/02-backtest-logs/08-v2-holdout-evaluation.md`.
+  - `56f602a` — **checkpoint Holdout v2.0 `PASS (5/5)` & update `README.md`** (`+9,62%`, `PF 1,906`, `ShpD 1,267`, `DD 1,70%`, `worstR -1,007R`)
+- **Fase 4A — `Frozen v2.0` Forward Test Engine & Web App `XAUUSD Shadow Desk`**:
+  - Dependensi: `fastapi==0.168.4`, `uvicorn==0.58.0`, `httpx==0.29.0` terinstal & di-pin ke `requirements.txt` (`42` paket).
+  - **`src/state_store.py`**: SQLite WAL-mode di `data/runs.db` (ter-ignore Git) dengan tabel `runs`, `positions`, `trades`, `equity_snapshots`, `events_log`, `processed_bars` (`UNIQUE` anti-duplicate), + `export_journal_markdown()` ke `docs/03-demo-journal/`.
+  - **`src/live_runner.py`**: implementasi real-time `Frozen v2.0` (`V2A_H4` magic `202604` + `V2B_D1` magic `202601`, `d1_session_offset_hours=2`, `Asymmetric 1,0L/0,5S`, `FF=OFF`, `0,5%` base risk × `0,5` share = efektif `0,25%` LONG / `0,125%` SHORT di 1 akun), fail-closed Demo guard, default **`--mode shadow` (read-only)**, opsi **`--swap-free`** (swap=`0.0` di simulasi shadow sambil tetap menyimpan `symbol_info().swap_long/short` mentah), & `--mode demo-live --confirm-demo-orders`.
+  - **`src/dashboard_server.py` + `web/{index.html,styles.css,app.js}`**: web app read-only (`GET` only, bind `127.0.0.1:8000`), tema **Dark Red / Deep Burgundy** (`color-scheme: dark`, `?v=2` cache-busting), grafik ekuitas Canvas 2D *offline-safe* (emerald saat naik / crimson saat turun / rose-gold saat datar + area glow) dengan hover tooltip, auto-refresh `10s`, filter `All / V2-A H4 / V2-B D1` & `All / LONG / SHORT`, status `Swap`.
+  - **`src/simulate_micro_cent.py`**: simulasi what-if `XAUUSDc` (`1k / 2k / 10k USC`, 2018–2026).
+  - **`tests/test_live_runner.py`**: 5 unit test mock-based baru (termasuk uji `--swap-free`) → **`pytest -v`: `30 passed`** (warning minor `StarletteDeprecationWarning` `httpx` → `httpx2`).
+  - **2× Smoke Test Read-Only MT5 Demo (`--mode shadow --once`)**:
+    - Terhubung ke `Exness-MT5Trial14` (`*****3841`), `DemoBal = $2.000,00`, `Bid/Ask = 3631,453 / 3631,653`, `Spread = 200,0 pts` (`H4 spr/ATR = 0,0075`, `D1 spr/ATR = 0,0021`).
+    - **TEMUAN SWAP PENTING**: `symbol_info()` melaporkan **`swap_long = -205,7` pts/hari, `swap_short = 0,0`, `swap_mode = 1` (points), `rollover3days = 3` (Rabu)**! Perlu dikonfirmasi apakah akun real Exness Anda berstatus *Extended Swap-Free* (kadang `symbol_info` tetap menampilkan angka raw meski charge aktual `0`) — karena bila charged penuh (`-$20,57/lot/malam`), trade `LONG` `D1` yang di-hold `~24` hari akan tergerus swap cukup besar!
+    - **Idempotensi terverifikasi**: 2× `--once` menghasilkan `EQUITY_SNAPSHOTS = 2`, **`BAR_CHECKS = 2`** (tepat 1 `V2A_H4` + 1 `V2B_D1`), `TOTAL_EVENTS = 3`. Seluruh 8 endpoint `dashboard_server.py` merespons **`200 OK`**.
+  - File inti (`data_utils.py`, `backtest.py`, `risk_manager.py`, `strategy_trend_v2.py`) **tidak disentuh**.
 
 ### Belum Dimulai / Menunggu
-- Review & `git commit` hasil Holdout v2.0 + update `README.md`.
-- **Fase 4 — MT5 Demo Forward Test (Shadow Desk)** pada `TRADING_MODE=DEMO` (mencatat *swap overnight*, *spread*/komisi riil, dan *slippage* selama `1–3` bulan sebelum evaluasi modal Cent riil).
+- Review & uji visual `XAUUSD Shadow Desk` di browser (`http://127.0.0.1:8000`) sebelum `git commit` Fase 4A.
+- Verifikasi status *Swap-Free* akun Exness (Demo vs Real Standard Cent) & mulai pencatatan *forward test* terjadwal `1–3` bulan.
 
 ## Blocker & Catatan Teknis
 - Tidak ada blocker teknis.
-- **Catatan kejujuran Holdout**: `2024–2025` adalah *secular bull run* historis (`+28,3%`, `+62,5%`) dan `2025-04 → 2026-12` pernah terobservasi pada v1.0 (`H1`). Jangan mengandalkan `ShpD 1,27` sebagai ekspektasi permanen; wajib uji di MT5 Demo Forward Test (termasuk biaya **swap overnight** karena rata-rata hold `6,7` hari!).
-- **Modal riil `XAUUSDc` di harga `$5.000+/oz`**: `$500` Cent hanya menutup `~P90` risiko `D1` (`$463`); `$700–$1.000` Cent dibutuhkan untuk `skip ≈ 0` di `D1` pada risiko `0,5%`, atau jalankan `V2-A (H4)` solo untuk modal lebih kecil.
-- `git commit` hasil Holdout v2.0 (`docs/01-hypotheses/08-v2-freeze-and-holdout-criteria.md`, `src/evaluate_v2_holdout.py`, `results/v2_holdout_evaluation.png`, `results/v2_holdout_summary.json`, `docs/02-backtest-logs/08-v2-holdout-evaluation.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
+- **TEMUAN `swap_long = -205,7` pts/hari (`swap_mode=1`, Rabu 3×)**: pada `DemoBal=$2.000`, `swap_long` terdeteksi tidak `0.0` di `symbol_info()`. Perlu verifikasi status *Extended Swap-Free* Exness & pengukuran aktual `deal.swap` selama forward test Demo (shadow engine sudah mencatat estimasi swap otomatis).
+- **Modal Demo `$2.000`**: `--shadow-equity` default **`$50.000`** (ekuivalen `$500` Cent) digunakan di mode `shadow` agar `D1` tidak terblokir `min_lot`; mode `demo-live` selalu memakai `account_info().equity` riil.
+- **Checkpoint Fase 4A**: seluruh file Fase 4A sudah siap & ter-stage/di-commit ke `origin/main` (`data/runs.db`, `.env`, `.venv/`, dan `docs/.obsidian/` tetap ter-ignore Git).
 
 ## Langkah Berikutnya
-1. **Review & Commit Holdout v2.0** (plus perbarui `README.md` agar merangkum pencapaian v2.0 `PASS`).
-2. **Desain Fase 4 — MT5 Demo Forward Test (Shadow Desk)**: bangun runner `TRADING_MODE=DEMO` fail-closed untuk `Frozen v2.0` (`H4` + `D1`, SL wajib sejak entry, trailing stop otomatis, *daily loss limit*, anti-duplicate order, pencatatan *swap* & *slippage* riil di `docs/03-demo-journal/`).
-3. **Evaluasi Forward Test (`1–3` bulan)** sebelum mempertimbangkan deployment modal kecil Real Standard Cent (`XAUUSDc`).
+1. **Audit Swap-Free & Jalankan Loop Shadow**: jalankan `src/live_runner.py --mode shadow --interval-seconds 60` (tambah `--swap-free` jika akun Exness terkonfirmasi *Extended Swap-Free*), atau jadwalkan `--once` lewat Windows Task Scheduler.
+2. **Pantau Dashboard `XAUUSD Shadow Desk`**: jalankan `.\.venv\Scripts\python.exe src/dashboard_server.py` → buka `http://127.0.0.1:8000`.
+3. **Evaluasi Forward Test (`1–3` bulan)** di `docs/03-demo-journal/` (via `--export-journal`) sebelum mempertimbangkan modal Real Standard Cent (`XAUUSDc`).
 
 ## Log Handoff
 
@@ -74,3 +70,7 @@
 | 2026-12-24 19:14 | Antigravity | Checkpoint Fase 3A (`d94916f`). Buat `data_utils.py` (`spread=first`, `D1` NY-aligned `+2h`), perluas `backtest.py` (`tp_price=None`, Chandelier ATR & channel ratchet), `pytest` `22/22` passed (0 warning). Fase 3B IS `2018–2023`: **Combined 50/50 (`V2-A H4` + `V2-B D1`) `+9,74%`, `ShpD +0,623`, DD `4,53%`, PF `1,327`, Cost `$280,52`** (`14,5×` < H1!). Tanpa `git commit`. | `src/data_utils.py`, `src/backtest.py`, `src/strategy_trend_v2.py`, `src/evaluate_v2_is.py`, `tests/test_backtest.py`, `results/v2_higher_tf_is.*`, `docs/01-hypotheses/06-v2-higher-tf-trend-following.md`, `docs/02-backtest-logs/06-v2-higher-tf-is.md`, `docs/00-context/STATUS.md` | Review & commit Fase 3B; lanjut Fase 3C (atasi `min_lot=36` di `D1`, evaluasi filter rezim / asimetri *Long/Short*). |
 | 2026-12-24 20:51 | Antigravity | Checkpoint Fase 3B (`58e9360`). Fase 3C IS `2018–2023` (Holdout `>=2024` terkunci, `pytest` `25/25` passed, 0 warning): buka `min_lot` `D1` (`+3,85% → +1,64%`, `PF 1,549 → 1,147`), modal `XAUUSDc` aman `$250–$500`; `Asymmetric 1,0L/0,5S` **`KEEP`** (`ShpD 0,493→0,556`, `DD 4,64→4,58%`, `Cal 0,308→0,323`); `Rule-Based ADX/ER` **`DROP`** (`ShpD 0,039→-0,184`); `AI Soft-Sizing v2.0` **`DROP`** (`AUC 0,4313`, `LL 0,6909` vs Dummy `0,6458`). Tanpa `git commit`. | `docs/01-hypotheses/07-v2-sizing-and-regime-filter.md`, `src/regime_v2.py`, `src/evaluate_v2_phase3c.py`, `tests/test_regime_v2.py`, `results/v2_phase3c_is.*`, `docs/02-backtest-logs/07-v2-phase3c-sizing-and-regime-is.md`, `docs/00-context/STATUS.md` | Review & commit Fase 3C; siapkan **Final Freeze v2.0** & jalankan **One-Shot Holdout `2024–2026`**. |
 | 2026-12-24 23:58 | Antigravity | Checkpoint Fase 3C (`4b57366`). Pre-reg `Frozen v2.0` & jalankan One-Shot Holdout (`2024-01-05` → `2026-12-24`, `GATE_EXIT_CODE=2`, `pytest` `25/25`): **`PASS 5/5`** (`+9,62%`, `PF_w 1,906`, `ShpD 1,267`, `DD 1,70%`, `worstR -1,007R`; `H2-2026 +0,28%` vs `B&H -9,54%`; `$10k` `skip=232`). Core tidak diubah; tanpa `git commit`. | `docs/01-hypotheses/08-v2-freeze-and-holdout-criteria.md`, `src/evaluate_v2_holdout.py`, `results/v2_holdout_evaluation.png`, `results/v2_holdout_summary.json`, `docs/02-backtest-logs/08-v2-holdout-evaluation.md`, `docs/00-context/STATUS.md` | Review & commit Holdout v2.0; lanjut desain **Fase 4 (Shadow Desk MT5 Demo Forward Test)**. |
+| 2026-12-25 00:08 | Antigravity | Checkpoint Holdout v2.0 & `README.md` (`56f602a`). Bangun Fase 4A: `state_store.py` (SQLite WAL `data/runs.db`), `live_runner.py` (`shadow` default + `demo-live` gated), `dashboard_server.py` + `web/*` (`GET` only), `test_live_runner.py`. `pytest` `29/29` passed. 2× smoke test MT5 Demo idempotent (`DemoBal=$2k`, **`swap_long=-205,7 / swap_short=0,0, mode=1`**!). Tanpa `git commit`. | `requirements.txt`, `src/state_store.py`, `src/live_runner.py`, `src/dashboard_server.py`, `web/*`, `tests/test_live_runner.py`, `docs/00-context/STATUS.md` | Review & buka dashboard `127.0.0.1:8000`, commit Fase 4A, & verifikasi status *Swap-Free* akun Exness. |
+| 2026-12-25 00:16 | Antigravity | Perbarui UI `XAUUSD Shadow Desk` ke tema **Dark Red / Deep Burgundy** (`color-scheme: dark`, Canvas 2D dinamis + `?v=2` cache-busting) tanpa ubah backend/read-only. `pytest` `29/29` passed & route `?v=2` `200 OK`. Tanpa `git commit`. | `web/styles.css`, `web/app.js`, `web/index.html`, `docs/00-context/STATUS.md` | Cek visual browser `http://127.0.0.1:8000` lalu commit & push Fase 4A. |
+| 2026-12-25 00:21 | Antigravity | Simulasi what-if micro Cent `src/simulate_micro_cent.py` (`XAUUSDc`, `1k/2k/10k USC`, 2018–2026; tanpa ubah core & tanpa commit): `1k USC` `0,5%` skip `100%`; `fix 0,01` `no cap` DD `40%` (`worst -17,6%`); `10k USC` `H4 1,0%` paling sehat (`+66,7%` 9thn, `DD 14,15%`, `worst -1,27%`). | `src/simulate_micro_cent.py`, `docs/00-context/STATUS.md` | Review UI Shadow Desk, verifikasi *Swap-Free* Exness, & commit Fase 4A. |
+| 2026-12-25 00:26 | Antigravity | Tambah flag `--swap-free` di `live_runner.py` + unit test (`pytest` `30/30` passed) & tutup checkpoint Git Fase 4A (`origin/main`). | `requirements.txt`, `src/state_store.py`, `src/live_runner.py`, `src/dashboard_server.py`, `src/simulate_micro_cent.py`, `web/*`, `tests/test_live_runner.py`, `docs/00-context/STATUS.md` | Jalankan forward test `shadow` / `demo-live` & pantau jurnal `docs/03-demo-journal/` selama `1–3` bulan. |
