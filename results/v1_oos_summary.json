@@ -1,0 +1,305 @@
+{
+  "segment": "ONE_SHOT_OUT_OF_SAMPLE",
+  "pre_oos_freeze_commit": "694b9da",
+  "oos_boundary_utc": "2026-07-01T00:00:00+00:00",
+  "raw_oos_first_bar_utc": "2026-07-01T00:00:00+00:00",
+  "embargo_bars_h1": 48,
+  "oos_start_utc": "2026-07-03T02:00:00+00:00",
+  "oos_end_utc": "2026-12-24T07:00:00+00:00",
+  "oos_bars": 2847,
+  "frozen_config": {
+    "portfolio": "Combined 50/50 (Baseline A Breakout + Baseline B Pullback)",
+    "extra_cost_points": 100,
+    "risk_per_trade_pct_per_sleeve": 0.005,
+    "max_daily_loss_pct": 0.02,
+    "max_spread_points": 300,
+    "friday_flat_enabled": true,
+    "ai_meta_labeling": "DROPPED"
+  },
+  "primary_friday_flat_on": {
+    "baseline_a": {
+      "metrics": {
+        "initial_equity": 10000.0,
+        "final_equity": 9901.03,
+        "net_profit": -98.97,
+        "total_return_pct": -0.99,
+        "cagr_pct": -2.06,
+        "sharpe_ratio": -0.42,
+        "max_drawdown_pct": 2.47,
+        "total_trades": 52,
+        "long_trades": 14,
+        "short_trades": 38,
+        "win_rate_pct": 34.62,
+        "profit_factor": 0.918,
+        "gross_profit": 1111.65,
+        "gross_loss": 1210.62,
+        "expectancy_r": 0.045,
+        "avg_win_r": 1.953,
+        "avg_loss_r": -0.965,
+        "total_cost_money": 24.6,
+        "avg_entry_spread_pts": 234.7,
+        "exit_reasons": {
+          "SL": 32,
+          "TP": 17,
+          "FRIDAY_FLAT": 3
+        },
+        "daily_breaker_trips": 0,
+        "skipped_session": 1,
+        "skipped_spread": 0,
+        "skipped_daily_limit": 0,
+        "skipped_min_lot": 0,
+        "skipped_friday_flat": 1,
+        "buy_and_hold": {
+          "total_return_pct": -12.59,
+          "cagr_pct": -24.58,
+          "sharpe_ratio": -1.092,
+          "max_drawdown_pct": 26.44
+        }
+      },
+      "daily_metrics": {
+        "days_observed": 150,
+        "daily_returns_count": 149,
+        "days_per_year_obs": 312.77,
+        "total_return_pct": -0.99,
+        "cagr_pct": -2.07,
+        "sharpe_daily_252": -0.424,
+        "sharpe_daily_obs": -0.473,
+        "max_drawdown_daily_pct": 2.38
+      },
+      "worst_trade_r": -1.0
+    },
+    "baseline_b": {
+      "metrics": {
+        "initial_equity": 10000.0,
+        "final_equity": 9802.59,
+        "net_profit": -197.41,
+        "total_return_pct": -1.97,
+        "cagr_pct": -4.09,
+        "sharpe_ratio": -0.678,
+        "max_drawdown_pct": 3.83,
+        "total_trades": 69,
+        "long_trades": 25,
+        "short_trades": 44,
+        "win_rate_pct": 33.33,
+        "profit_factor": 0.882,
+        "gross_profit": 1468.53,
+        "gross_loss": 1665.95,
+        "expectancy_r": -0.029,
+        "avg_win_r": 1.897,
+        "avg_loss_r": -0.992,
+        "total_cost_money": 33.6,
+        "avg_entry_spread_pts": 237.7,
+        "exit_reasons": {
+          "SL": 45,
+          "TP": 21,
+          "FRIDAY_FLAT": 3
+        },
+        "daily_breaker_trips": 0,
+        "skipped_session": 13,
+        "skipped_spread": 0,
+        "skipped_daily_limit": 0,
+        "skipped_min_lot": 0,
+        "skipped_friday_flat": 5,
+        "buy_and_hold": {
+          "total_return_pct": -12.59,
+          "cagr_pct": -24.58,
+          "sharpe_ratio": -1.092,
+          "max_drawdown_pct": 26.44
+        }
+      },
+      "daily_metrics": {
+        "days_observed": 150,
+        "daily_returns_count": 149,
+        "days_per_year_obs": 312.77,
+        "total_return_pct": -1.97,
+        "cagr_pct": -4.1,
+        "sharpe_daily_252": -0.596,
+        "sharpe_daily_obs": -0.664,
+        "max_drawdown_daily_pct": 3.41
+      },
+      "worst_trade_r": -1.0
+    },
+    "combined_50_50": {
+      "final_equity": 9853.54,
+      "hourly_sharpe": -0.703,
+      "hourly_max_drawdown_pct": 2.58,
+      "daily_metrics": {
+        "days_observed": 150,
+        "daily_returns_count": 149,
+        "days_per_year_obs": 312.77,
+        "total_return_pct": -1.46,
+        "cagr_pct": -3.05,
+        "sharpe_daily_252": -0.615,
+        "sharpe_daily_obs": -0.686,
+        "max_drawdown_daily_pct": 2.41
+      },
+      "pooled_trades": {
+        "total_trades": 121,
+        "long_trades": 39,
+        "short_trades": 82,
+        "win_rate_pct": 33.88,
+        "profit_factor": 0.897,
+        "gross_profit": 2580.18,
+        "gross_loss": 2876.56,
+        "expectancy_r": 0.003,
+        "worst_trade_r": -1.0,
+        "best_trade_r": 2.0,
+        "total_cost_money": 58.2,
+        "exit_reasons": {
+          "SL": 77,
+          "TP": 38,
+          "FRIDAY_FLAT": 6
+        },
+        "sl_gap_count": 0,
+        "tp_gap_count": 0,
+        "friday_flat_exits": 6
+      },
+      "daily_breaker_trips_total": 0,
+      "skipped_min_lot_total": 0
+    },
+    "buy_and_hold": {
+      "hourly_metrics": {
+        "total_return_pct": -12.59,
+        "cagr_pct": -24.58,
+        "sharpe_ratio": -1.092,
+        "max_drawdown_pct": 26.44
+      },
+      "daily_metrics": {
+        "days_observed": 150,
+        "daily_returns_count": 149,
+        "days_per_year_obs": 312.77,
+        "total_return_pct": -12.41,
+        "cagr_pct": -24.28,
+        "sharpe_daily_252": -0.869,
+        "sharpe_daily_obs": -0.968,
+        "max_drawdown_daily_pct": 24.35
+      }
+    },
+    "correlation": {
+      "daily_ret_corr_all_days": 0.4388,
+      "daily_ret_corr_any_active_day": 0.4385,
+      "daily_ret_corr_both_active_days": 0.7356,
+      "hourly_ret_corr": 0.2773,
+      "shared_entry_days": 22,
+      "unique_entry_days_a": 41,
+      "unique_entry_days_b": 61
+    }
+  },
+  "transparent_check_friday_flat_off": {
+    "daily_metrics": {
+      "days_observed": 150,
+      "daily_returns_count": 149,
+      "days_per_year_obs": 312.77,
+      "total_return_pct": 0.5,
+      "cagr_pct": 1.05,
+      "sharpe_daily_252": 0.22,
+      "sharpe_daily_obs": 0.245,
+      "max_drawdown_daily_pct": 2.06
+    },
+    "hourly_sharpe": 0.258,
+    "hourly_max_drawdown_pct": 2.11,
+    "pooled_trades": {
+      "total_trades": 124,
+      "long_trades": 39,
+      "short_trades": 85,
+      "win_rate_pct": 35.48,
+      "profit_factor": 1.032,
+      "gross_profit": 3035.53,
+      "gross_loss": 2940.26,
+      "expectancy_r": 0.065,
+      "worst_trade_r": -1.0,
+      "best_trade_r": 2.0,
+      "total_cost_money": 60.2,
+      "exit_reasons": {
+        "SL": 80,
+        "TP": 44
+      },
+      "sl_gap_count": 0,
+      "tp_gap_count": 0,
+      "friday_flat_exits": 0
+    },
+    "baseline_a_return_pct": 0.58,
+    "baseline_b_return_pct": 0.38
+  },
+  "cost_sensitivity_friday_flat_on": [
+    {
+      "extra_cost_points": 0,
+      "a_return_pct": -0.98,
+      "b_return_pct": -1.97,
+      "combined_return_pct": -1.46,
+      "combined_cagr_pct": -3.04,
+      "combined_sharpe_daily_252": -0.613,
+      "combined_max_dd_daily_pct": 2.41,
+      "pooled_profit_factor": 0.897,
+      "pooled_expectancy_r": 0.003,
+      "total_cost_money": 40.8
+    },
+    {
+      "extra_cost_points": 100,
+      "a_return_pct": -0.99,
+      "b_return_pct": -1.97,
+      "combined_return_pct": -1.46,
+      "combined_cagr_pct": -3.05,
+      "combined_sharpe_daily_252": -0.615,
+      "combined_max_dd_daily_pct": 2.41,
+      "pooled_profit_factor": 0.897,
+      "pooled_expectancy_r": 0.003,
+      "total_cost_money": 58.2
+    },
+    {
+      "extra_cost_points": 200,
+      "a_return_pct": -0.99,
+      "b_return_pct": -1.98,
+      "combined_return_pct": -1.47,
+      "combined_cagr_pct": -3.06,
+      "combined_sharpe_daily_252": -0.618,
+      "combined_max_dd_daily_pct": 2.41,
+      "pooled_profit_factor": 0.897,
+      "pooled_expectancy_r": 0.003,
+      "total_cost_money": 75.6
+    },
+    {
+      "extra_cost_points": 300,
+      "a_return_pct": -1.0,
+      "b_return_pct": -1.98,
+      "combined_return_pct": -1.47,
+      "combined_cagr_pct": -3.07,
+      "combined_sharpe_daily_252": -0.62,
+      "combined_max_dd_daily_pct": 2.41,
+      "pooled_profit_factor": 0.896,
+      "pooled_expectancy_r": 0.002,
+      "total_cost_money": 93.0
+    }
+  ],
+  "criteria": {
+    "overall": "FAIL",
+    "checks": {
+      "total_return_gt_0": {
+        "threshold": "> 0.0%",
+        "actual": "-1.46%",
+        "passed": false
+      },
+      "pooled_profit_factor_ge_1_15": {
+        "threshold": ">= 1.15",
+        "actual": 0.897,
+        "passed": false
+      },
+      "sharpe_daily_252_ge_0_80": {
+        "threshold": ">= 0.80",
+        "actual": -0.615,
+        "passed": false
+      },
+      "max_dd_daily_le_8_0": {
+        "threshold": "<= 8.0%",
+        "actual": "2.41%",
+        "passed": true
+      },
+      "worst_single_trade_r_ge_neg_1_5": {
+        "threshold": ">= -1.50R",
+        "actual": "-1.000R",
+        "passed": true
+      }
+    }
+  },
+  "chart": "results\\v1_oos_evaluation.png"
+}
