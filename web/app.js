@@ -5,6 +5,9 @@
     countdown: 10,
     equityPoints: [],
     timer: null,
+    resizeRaf: null,
+    hoverRaf: null,
+    signatures: { status: "", equity: "", trades: "", events: "" },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -176,11 +179,13 @@
   function drawEquityChart(points) {
     const canvas = $("equity-canvas");
     const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(260, Math.floor(rect.width));
     const h = Math.max(180, Math.floor(rect.height));
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    }
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -249,20 +254,24 @@
       ctx.fillStyle = grad;
       ctx.fill();
 
-      ctx.save();
-      ctx.beginPath();
-      points.forEach((p, i) => {
-        const x = xOf(i);
-        const y = yOf(Number(p.equity));
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
+      // Lightweight double-stroke halo (avoids costly GPU shadowBlur repaint).
+      const traceLine = () => {
+        ctx.beginPath();
+        points.forEach((p, i) => {
+          const x = xOf(i);
+          const y = yOf(Number(p.equity));
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+      };
+      traceLine();
+      ctx.strokeStyle = fillTop;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      traceLine();
       ctx.strokeStyle = lineColor;
       ctx.lineWidth = 2.2;
-      ctx.shadowColor = lineColor;
-      ctx.shadowBlur = 8;
       ctx.stroke();
-      ctx.restore();
     } else {
       ctx.beginPath();
       ctx.arc(xOf(0), yOf(eqs[0]), 6.5, 0, Math.PI * 2);
@@ -286,26 +295,39 @@
     const canvas = $("equity-canvas");
     const tip = $("chart-tooltip");
     canvas.addEventListener("mousemove", (e) => {
-      const pts = state.equityPoints;
-      if (!pts.length) {
-        tip.classList.add("hidden");
-        return;
-      }
-      const rect = canvas.getBoundingClientRect();
-      const padL = 64, padR = 16;
-      const relX = Math.max(0, Math.min(rect.width - padL - padR, e.clientX - rect.left - padL));
-      const idx = pts.length === 1 ? 0 : Math.round((relX / (rect.width - padL - padR)) * (pts.length - 1));
-      const p = pts[Math.max(0, Math.min(pts.length - 1, idx))];
-      tip.innerHTML = `<div class="mono">${fmtTs(p.timestamp_utc)} UTC</div><div class="mono">Eq: ${fmtMoney(p.equity)} &middot; DD: ${Number(p.drawdown_pct).toFixed(2)}%</div>`;
-      tip.style.left = `${Math.min(rect.width - 170, Math.max(8, e.clientX - rect.left + 12))}px`;
-      tip.style.top = `${Math.max(8, e.clientY - rect.top - 42)}px`;
-      tip.classList.remove("hidden");
+      if (state.hoverRaf) return;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      state.hoverRaf = requestAnimationFrame(() => {
+        state.hoverRaf = null;
+        const pts = state.equityPoints;
+        if (!pts.length) {
+          tip.classList.add("hidden");
+          return;
+        }
+        const rect = canvas.getBoundingClientRect();
+        const padL = 64, padR = 16;
+        const relX = Math.max(0, Math.min(rect.width - padL - padR, clientX - rect.left - padL));
+        const idx = pts.length === 1 ? 0 : Math.round((relX / (rect.width - padL - padR)) * (pts.length - 1));
+        const p = pts[Math.max(0, Math.min(pts.length - 1, idx))];
+        tip.innerHTML = `<div class="mono">${fmtTs(p.timestamp_utc)} UTC</div><div class="mono">Eq: ${fmtMoney(p.equity)} &middot; DD: ${Number(p.drawdown_pct).toFixed(2)}%</div>`;
+        tip.style.left = `${Math.min(rect.width - 170, Math.max(8, clientX - rect.left + 12))}px`;
+        tip.style.top = `${Math.max(8, clientY - rect.top - 42)}px`;
+        tip.classList.remove("hidden");
+      });
     });
-    canvas.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+    canvas.addEventListener("mouseleave", () => {
+      if (state.hoverRaf) {
+        cancelAnimationFrame(state.hoverRaf);
+        state.hoverRaf = null;
+      }
+      tip.classList.add("hidden");
+    });
   }
 
-  async function refreshAll() {
+  async function refreshAll(force = false) {
     state.countdown = 10;
+    $("countdown").textContent = `(${state.countdown}s)`;
     try {
       const [status, equity, trades, events] = await Promise.all([
         fetch("/api/status").then((r) => r.json()),
@@ -313,11 +335,31 @@
         fetch(`/api/trades?sleeve=${encodeURIComponent(state.sleeve)}&direction=${encodeURIComponent(state.direction)}`).then((r) => r.json()),
         fetch("/api/events").then((r) => r.json()),
       ]);
-      renderStatus(status);
-      state.equityPoints = equity.points || [];
-      drawEquityChart(state.equityPoints);
-      renderTrades(trades);
-      renderEvents(events);
+
+      const sigStatus = JSON.stringify(status);
+      if (force || sigStatus !== state.signatures.status) {
+        state.signatures.status = sigStatus;
+        renderStatus(status);
+      }
+
+      const sigEquity = JSON.stringify(equity);
+      if (force || sigEquity !== state.signatures.equity) {
+        state.signatures.equity = sigEquity;
+        state.equityPoints = equity.points || [];
+        drawEquityChart(state.equityPoints);
+      }
+
+      const sigTrades = JSON.stringify(trades);
+      if (force || sigTrades !== state.signatures.trades) {
+        state.signatures.trades = sigTrades;
+        renderTrades(trades);
+      }
+
+      const sigEvents = JSON.stringify(events);
+      if (force || sigEvents !== state.signatures.events) {
+        state.signatures.events = sigEvents;
+        renderEvents(events);
+      }
     } catch (err) {
       setPill($("mode-badge"), "API ERROR", "pill-danger");
       console.error(err);
@@ -341,14 +383,26 @@
         refreshAll();
       });
     });
-    $("refresh-btn").addEventListener("click", refreshAll);
+    $("refresh-btn").addEventListener("click", () => refreshAll(true));
   }
 
   bindFilters();
   bindChartHover();
-  window.addEventListener("resize", () => drawEquityChart(state.equityPoints));
-  refreshAll();
+  window.addEventListener("resize", () => {
+    if (state.resizeRaf) return;
+    state.resizeRaf = requestAnimationFrame(() => {
+      state.resizeRaf = null;
+      drawEquityChart(state.equityPoints);
+    });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      refreshAll();
+    }
+  });
+  refreshAll(true);
   state.timer = setInterval(() => {
+    if (document.hidden) return;
     state.countdown -= 1;
     if (state.countdown <= 0) {
       refreshAll();
