@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-24 20:51 WIB
+- **Terakhir diperbarui**: 2026-12-24 23:58 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: Fase 3C selesai (`25/25` unit test, 0 warning; `Asymmetric L/S` `KEEP`, `Rule-Based` & `AI Soft-Sizing v2.0` `DROP`; Holdout `>= 2024` tetap terkunci) — menunggu review sebelum `git commit` & keputusan **Final Freeze v2.0**
+- **Tahap**: **One-Shot Holdout v2.0 SELESAI — `PASS (5/5)`** (`Frozen v2.0` commit `4b57366`, `25/25` unit test, core beku) — menunggu review sebelum `git commit` & masuk **Fase 4 (MT5 Demo Forward Test / Shadow Desk)**
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -22,32 +22,39 @@
   - `a30e94e` — checkpoint fetcher H1 multi-tahun (`2018–2026`, `52.977` bar)
   - `d94916f` — **checkpoint Fase 3A** (model biaya realistis v2.0 & diagnostik 6 tahun H1 IS)
   - `58e9360` — **checkpoint Fase 3B** (resampler kausal `H4`/`D1`, trailing stop engine, hasil IS v2.0 trend-following)
-- **Fase 3C — Granularitas `D1`, Asimetri `L/S`, & Regime/AI Soft-Sizing v2.0 (IS v2.0 `2018–2023`, Holdout `>= 2024` TERKUNCI — belum di-commit)**:
-  - Hipotesis pre-registered & modul: `docs/01-hypotheses/07-v2-sizing-and-regime-filter.md`, `src/regime_v2.py` (8 fitur kausal, `LogisticRegression(alpha=2.0)`, `purge_train_indices` lintas `H4`/`D1` + embargo `120h`), `src/evaluate_v2_phase3c.py`, `tests/test_regime_v2.py`. File inti (`backtest.py`, `risk_manager.py`, `strategy_trend_v2.py`, `data_utils.py`) **tidak disentuh**.
-  - **`pytest -v`**: **`25 passed in 16.38s`** (`0` warning).
-  - **Eksperimen 1 (Bottleneck `min_lot` `D1`)**: saat `skip=36` hilang di `$50k @ 0,5%` (setara `$500` Cent `XAUUSDc`), `V2-B (D1)` turun dari `+3,85%` (`PF 1,549`) menjadi **`+1,64%`** (`54` trade, `PF 1,147`, `ShpD 0,141`, `DD 4,31%`), sementara `V2-A (H4)` mencatat **`+16,33%`** (`237` trade, `PF 1,274`, `ShpD 0,569`, `DD 8,53%`), **Combined 50/50**: **`+8,88%`**, `ShpD 0,506`, `DD 5,65%`, `Cal 0,253`, `corr +0,400`. Modal aman `XAUUSDc` (`0,5%` risk, `P95/Max`): `H4` `$57/$142`, `D1` **`$139/$219`** → disarankan `$250–$500 USD` (`25.000–50.000 USC`).
-  - **Eksperimen 2 (`Symmetric 1,0L/1,0S` vs `Asymmetric 1,0L/0,5S`, replay diff `-0,03 pp` vs MTM)**: **`KEEP`** (`Ret +8,85% → +9,21%`, `ShpD 0,493 → 0,556`, `DD 4,64% → 4,58%`, `Cal 0,308 → 0,323`, `PF 1,254 → 1,338`), catatan jujur: unggul return hanya di 2 tahun bull (`2020`, `2023`), tetapi menekan DD tahunan di **5/6 tahun**.
-  - **Eksperimen 3 (OOF identik `2020-09-03` → `2023-12-28`, `171` trade)**:
-    - `Unfiltered 50/50`: **`+0,22%`**, `ShpD +0,039`, `DD 3,82%`, `Cal 0,018`, `PF 1,009`.
-    - `Rule-Based (ADX<20 / ER<0,25 → 0,5×)`: **`DROP`** (`-0,94%`, `ShpD -0,184`, `DD 3,32%`, `Cal -0,087`, `PF 0,919`; `65,5%` ditandai *choppy*).
-    - `AI Soft-Sizing v2.0 (LogReg)`: **`DROP`** (`ROC-AUC 0,4313`, `Log-Loss 0,6909` vs Dummy `0,6458`, `Brier 0,2447` vs Dummy `0,2267`; `-0,59%`, `ShpD -0,112`, `DD 3,03%`, `Cal -0,059`, `PF 0,948`).
-  - Artefak hasil: `results/v2_phase3c_is.png`, `results/v2_phase3c_is.json`, `docs/02-backtest-logs/07-v2-phase3c-sizing-and-regime-is.md`.
+  - `4b57366` — **checkpoint Fase 3C / Pre-Holdout Freeze** (sizing `D1`, asimetri `1,0L/0,5S`, purged WF regime/AI v2.0 IS)
+- **Final Freeze v2.0 & One-Shot Holdout (`2024-01-05` → `2026-12-24 UTC`, belum di-commit)**:
+  - Pre-registration: `docs/01-hypotheses/08-v2-freeze-and-holdout-criteria.md`. Evaluator fail-closed: `src/evaluate_v2_holdout.py` (`GATE_EXIT_CODE=2` tanpa `--confirm-unlock-holdout`). File inti (`data_utils.py`, `backtest.py`, `risk_manager.py`, `strategy_trend_v2.py`) **tidak disentuh**.
+  - **`pytest -v`**: **`25 passed in 5,90s`** (`0` warning).
+  - **Papan Skor `Frozen v2.0` (`Combined 50/50 Asym 1,0L/0,5S`, `$50k @ 0,5%`, `slip=50 pts/sisi`, `FF=OFF`) — `PASS (5/5)`**:
+    - Total Return: **`+9,62%`** (`CAGR +3,14%`) `> 0,0%` ✅
+    - Profit Factor (w): **`1,906`** (`Sym PF 1,597`) `>= 1,15` ✅
+    - `Sharpe Daily √252`: **`1,267`** (`Sym MTM 0,930`, `B&H 0,982`) `>= 0,50` ✅
+    - Max DD Harian: **`1,70%`** (`B&H 34,66%`) `<= 10,0%` ✅
+    - Worst Single-Trade R (raw): **`-1,007R`** (`SL_GAP=0`, `TRAIL_GAP=1`, `daily_breaker=0`) `>= -2,00R` ✅
+  - **Pembanding & Breakdown**:
+    - `143` trade (`H4=120`, `D1=23`, `skip=6`), WR `44,8%`, Gross `+$9.363,26`, Cost **`$212,21`** (`2,27%` dari gross!), Net `+$9.151,06`, `corr +0,3934`, replay vs MTM `Sym` diff `+0,37 pp` (`+8,46%` vs `+8,09%`).
+    - `LONG`: `90` tr, WR `53,3%`, PF `2,530`, `+0,504R` | `SHORT`: `53` tr, WR `30,2%`, PF `0,681`, `-0,205R` raw (`0,5×` menekan rugi, tetapi membantu di `2026`).
+    - Per tahun: **`2024 +2,04%`** (`B&H +28,30%`), **`2025 +6,35%`** (`B&H +62,52%`), **`2026 +1,12%`** (`Sym +1,84%`, `B&H -15,81%`), **`H2-2026 +0,28%`** (`PF 1,136`, `DD 0,69%`, `B&H -9,54%`).
+    - **Stres slippage (`0/50/100/150 pts/sisi`)**: `+9,69% / +9,62% / +9,55% / +9,48%` (`PF 1,917 → 1,884`).
+    - **Dampak modal kecil `$10k @ 0,5%`**: `+3,61%` karena **`skip=232` (`H4=129`, `D1=103`)** saat harga emas `$1.984–$5.595/oz`.
+    - **Modal `XAUUSDc` aktual Holdout (`0,5%` risk, `P95/Max`)**: `H4` **`$218/$721`**, `D1` **`$645/$911`** (`P90 = $463`).
+  - Artefak: `results/v2_holdout_evaluation.png`, `results/v2_holdout_summary.json`, `docs/02-backtest-logs/08-v2-holdout-evaluation.md`.
 
 ### Belum Dimulai / Menunggu
-- Review & `git commit` Fase 3C Bagian B.
-- Keputusan **Final Freeze v2.0** (kandidat utama: `Combined 50/50 H4+D1`, `FF=OFF`, `0,5%`, `Asymmetric 1,0L/0,5S` + pembanding transparan `H4` solo & `Symmetric`) sebelum membuka **One-Shot Holdout v2.0 (`2024-01-01` → `2026-12-24 UTC`, embargo `48` bar)**.
+- Review & `git commit` hasil Holdout v2.0 + update `README.md`.
+- **Fase 4 — MT5 Demo Forward Test (Shadow Desk)** pada `TRADING_MODE=DEMO` (mencatat *swap overnight*, *spread*/komisi riil, dan *slippage* selama `1–3` bulan sebelum evaluasi modal Cent riil).
 
 ## Blocker & Catatan Teknis
 - Tidak ada blocker teknis.
-- **Perhatian `V2-B (D1)` & modal riil**: setelah bottleneck `min_lot` dibuka di `$50k @ 0,5%`, `V2-B (D1)` jauh lebih moderat (`+1,64%`, `PF 1,147`), sehingga `V2-A (H4)` adalah mesin utama. Modal `XAUUSDc` disarankan `$250–$500 USD` (`25.000–50.000 USC`); verifikasi ulang saat `2024–2026` bila ATR dolar lebih tinggi.
-- **Catatan OOF `2020-09` → `2023-12`**: selama 3,3 tahun pasca-puncak Agustus 2020, *Unfiltered 50/50* hanya `+0,22%` (`ShpD +0,039`, `DD 3,82%`).
-- **Holdout v2.0 (`>= 2024-01-01 UTC`) tetap terkunci rapat.**
-- `git commit` Fase 3C Bagian B (`docs/01-hypotheses/07-v2-sizing-and-regime-filter.md`, `src/regime_v2.py`, `src/evaluate_v2_phase3c.py`, `tests/test_regime_v2.py`, `results/v2_phase3c_is.*`, `docs/02-backtest-logs/07-v2-phase3c-sizing-and-regime-is.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
+- **Catatan kejujuran Holdout**: `2024–2025` adalah *secular bull run* historis (`+28,3%`, `+62,5%`) dan `2025-04 → 2026-12` pernah terobservasi pada v1.0 (`H1`). Jangan mengandalkan `ShpD 1,27` sebagai ekspektasi permanen; wajib uji di MT5 Demo Forward Test (termasuk biaya **swap overnight** karena rata-rata hold `6,7` hari!).
+- **Modal riil `XAUUSDc` di harga `$5.000+/oz`**: `$500` Cent hanya menutup `~P90` risiko `D1` (`$463`); `$700–$1.000` Cent dibutuhkan untuk `skip ≈ 0` di `D1` pada risiko `0,5%`, atau jalankan `V2-A (H4)` solo untuk modal lebih kecil.
+- `git commit` hasil Holdout v2.0 (`docs/01-hypotheses/08-v2-freeze-and-holdout-criteria.md`, `src/evaluate_v2_holdout.py`, `results/v2_holdout_evaluation.png`, `results/v2_holdout_summary.json`, `docs/02-backtest-logs/08-v2-holdout-evaluation.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
 
 ## Langkah Berikutnya
-1. **Review & Commit Fase 3C**: Review laporan `07-v2-phase3c-sizing-and-regime-is.md`, grafik `v2_phase3c_is.png`, dan kode baru, lalu commit & push.
-2. **Pre-register & Final Freeze v2.0**: Tetapkan dokumen freeze & kriteria lulus Holdout (`2024-01-01` → `2026-12-24 UTC`, embargo `48` bar) untuk `Combined 50/50 (H4+D1, FF=OFF, 0,5%, Asym 1,0L/0,5S)` dengan pelaporan pembanding transparan `H4` solo, `D1` solo, dan `Symmetric`.
-3. **One-Shot Holdout v2.0**: Evaluasi sekali pakai (dengan catatan transparansi bahwa sebagian `2025–2026` pernah terobservasi pada v1.0, sehingga validasi akhir tetap di MT5 Demo Forward Test).
+1. **Review & Commit Holdout v2.0** (plus perbarui `README.md` agar merangkum pencapaian v2.0 `PASS`).
+2. **Desain Fase 4 — MT5 Demo Forward Test (Shadow Desk)**: bangun runner `TRADING_MODE=DEMO` fail-closed untuk `Frozen v2.0` (`H4` + `D1`, SL wajib sejak entry, trailing stop otomatis, *daily loss limit*, anti-duplicate order, pencatatan *swap* & *slippage* riil di `docs/03-demo-journal/`).
+3. **Evaluasi Forward Test (`1–3` bulan)** sebelum mempertimbangkan deployment modal kecil Real Standard Cent (`XAUUSDc`).
 
 ## Log Handoff
 
@@ -66,3 +73,4 @@
 | 2026-12-24 18:59 | Antigravity | Checkpoint fetcher multi-tahun (`a30e94e`). Upgrade `backtest.py` (sanitasi spread kausal, `max_spread_atr_ratio`, slippage/komisi langsung ke PnL; `pytest` 18/18 passed, 0 warning). Diagnostik 6 tahun IS v2.0 (`2018–2023`, Holdout `>=2024` terkunci): Combined 50/50 `-22,87%` OFF / `-23,46%` ON (88,7% rugi dari biaya, edge kotor H1 ≈ 0R). Tanpa `git commit`. | `src/backtest.py`, `src/diagnose_v2_is.py`, `tests/test_backtest.py`, `docs/01-hypotheses/05-v2-multiyear-protocol.md`, `docs/02-backtest-logs/05-v2-is-baseline-diagnostics.md`, `results/v2_is_regime_diagnostics.*`, `docs/00-context/STATUS.md` | Review & commit Fase 3A; pivot ke strategi *low-turnover* timeframe **`H4`/`D1`** di IS `2018–2023`. |
 | 2026-12-24 19:14 | Antigravity | Checkpoint Fase 3A (`d94916f`). Buat `data_utils.py` (`spread=first`, `D1` NY-aligned `+2h`), perluas `backtest.py` (`tp_price=None`, Chandelier ATR & channel ratchet), `pytest` `22/22` passed (0 warning). Fase 3B IS `2018–2023`: **Combined 50/50 (`V2-A H4` + `V2-B D1`) `+9,74%`, `ShpD +0,623`, DD `4,53%`, PF `1,327`, Cost `$280,52`** (`14,5×` < H1!). Tanpa `git commit`. | `src/data_utils.py`, `src/backtest.py`, `src/strategy_trend_v2.py`, `src/evaluate_v2_is.py`, `tests/test_backtest.py`, `results/v2_higher_tf_is.*`, `docs/01-hypotheses/06-v2-higher-tf-trend-following.md`, `docs/02-backtest-logs/06-v2-higher-tf-is.md`, `docs/00-context/STATUS.md` | Review & commit Fase 3B; lanjut Fase 3C (atasi `min_lot=36` di `D1`, evaluasi filter rezim / asimetri *Long/Short*). |
 | 2026-12-24 20:51 | Antigravity | Checkpoint Fase 3B (`58e9360`). Fase 3C IS `2018–2023` (Holdout `>=2024` terkunci, `pytest` `25/25` passed, 0 warning): buka `min_lot` `D1` (`+3,85% → +1,64%`, `PF 1,549 → 1,147`), modal `XAUUSDc` aman `$250–$500`; `Asymmetric 1,0L/0,5S` **`KEEP`** (`ShpD 0,493→0,556`, `DD 4,64→4,58%`, `Cal 0,308→0,323`); `Rule-Based ADX/ER` **`DROP`** (`ShpD 0,039→-0,184`); `AI Soft-Sizing v2.0` **`DROP`** (`AUC 0,4313`, `LL 0,6909` vs Dummy `0,6458`). Tanpa `git commit`. | `docs/01-hypotheses/07-v2-sizing-and-regime-filter.md`, `src/regime_v2.py`, `src/evaluate_v2_phase3c.py`, `tests/test_regime_v2.py`, `results/v2_phase3c_is.*`, `docs/02-backtest-logs/07-v2-phase3c-sizing-and-regime-is.md`, `docs/00-context/STATUS.md` | Review & commit Fase 3C; siapkan **Final Freeze v2.0** & jalankan **One-Shot Holdout `2024–2026`**. |
+| 2026-12-24 23:58 | Antigravity | Checkpoint Fase 3C (`4b57366`). Pre-reg `Frozen v2.0` & jalankan One-Shot Holdout (`2024-01-05` → `2026-12-24`, `GATE_EXIT_CODE=2`, `pytest` `25/25`): **`PASS 5/5`** (`+9,62%`, `PF_w 1,906`, `ShpD 1,267`, `DD 1,70%`, `worstR -1,007R`; `H2-2026 +0,28%` vs `B&H -9,54%`; `$10k` `skip=232`). Core tidak diubah; tanpa `git commit`. | `docs/01-hypotheses/08-v2-freeze-and-holdout-criteria.md`, `src/evaluate_v2_holdout.py`, `results/v2_holdout_evaluation.png`, `results/v2_holdout_summary.json`, `docs/02-backtest-logs/08-v2-holdout-evaluation.md`, `docs/00-context/STATUS.md` | Review & commit Holdout v2.0; lanjut desain **Fase 4 (Shadow Desk MT5 Demo Forward Test)**. |
