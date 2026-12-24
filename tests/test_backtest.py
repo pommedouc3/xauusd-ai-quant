@@ -24,6 +24,7 @@ from src.risk_manager import (
     loss_per_lot,
 )
 from src.strategy_baseline import BaselineParams, generate_baseline_signals
+from src.strategy_pullback import PullbackParams, generate_pullback_signals
 
 
 def _make_ohlcv(rows: list[dict]) -> pd.DataFrame:
@@ -264,3 +265,57 @@ def test_is_loader_enforces_hard_cutoff() -> None:
     df_is = load_h1_in_sample()
     assert not df_is.empty
     assert df_is["time"].max() <= IS_END_UTC
+
+
+def test_pullback_signals_have_no_look_ahead_bias() -> None:
+    df_base = _make_synthetic_trend_df(320)
+    cutoff_idx = 260
+
+    df_mutated = df_base.copy()
+    df_mutated.loc[cutoff_idx + 1 :, ["open", "high", "low", "close"]] *= 4.0
+    df_mutated.loc[cutoff_idx + 1 :, "spread"] = 9999
+
+    params = PullbackParams()
+    sig_base = generate_pullback_signals(df_base, params).iloc[: cutoff_idx + 1]
+    sig_mut = generate_pullback_signals(df_mutated, params).iloc[: cutoff_idx + 1]
+
+    pd.testing.assert_frame_equal(sig_base, sig_mut, check_exact=True)
+
+
+def test_pullback_confirmation_blocks_falling_knife() -> None:
+    # Build an uptrend where bar t-1 pulls back into EMA20 zone,
+    # bar t is bearish (must NOT trigger), and bar t+1 closes bullish above EMA20 (valid).
+    n = 230
+    times = pd.date_range("2026-01-05T00:00:00Z", periods=n, freq="1h", tz="UTC")
+    closes = np.linspace(4000.0, 4200.0, n)
+    opens = closes - 1.0
+    highs = closes + 1.5
+    lows = opens - 1.5
+
+    # Choose bar idx_bull at 12:00 UTC so session filter allows it.
+    idx_touch = next(i for i in range(210, n - 3) if times[i].hour == 10)
+    idx_knife = idx_touch + 1  # 11:00 UTC bearish candle -> blocked
+    idx_bull = idx_touch + 2   # 12:00 UTC bullish close above EMA20 -> allowed
+
+    # Force EMA20 touch on idx_touch without violating EMA200 deeply.
+    lows[idx_touch] = closes[idx_touch] - 25.0
+    # Bearish candle closing below open on idx_knife.
+    opens[idx_knife] = closes[idx_knife] + 4.0
+    highs[idx_knife] = opens[idx_knife] + 1.0
+    # Bullish confirmation candle on idx_bull.
+    opens[idx_bull] = closes[idx_bull] - 3.0
+    lows[idx_bull] = opens[idx_bull] - 1.0
+
+    df = pd.DataFrame(
+        {
+            "time": times,
+            "open": opens,
+            "high": highs,
+            "low": lows,
+            "close": closes,
+            "spread": np.full(n, 200, dtype=int),
+        }
+    )
+    sig = generate_pullback_signals(df, PullbackParams())
+    assert sig.loc[idx_knife, "signal"] == 0
+    assert sig.loc[idx_bull, "signal"] == 1

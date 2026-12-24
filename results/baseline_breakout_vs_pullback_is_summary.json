@@ -1,0 +1,294 @@
+{
+  "segment": "IN_SAMPLE_ONLY",
+  "is_lock_end_utc": "2026-06-30T23:00:00+00:00",
+  "bars": 7105,
+  "start_utc": "2025-04-16T20:00:00+00:00",
+  "end_utc": "2026-06-30T23:00:00+00:00",
+  "sanity_check_baseline_a": {
+    "regular_tp_count": 54,
+    "regular_tp_r_min": 2.0,
+    "regular_tp_r_max": 2.0,
+    "regular_sl_count": 65,
+    "regular_sl_r_min": -1.0,
+    "regular_sl_r_max": -1.0,
+    "tp_gap_trades": [
+      {
+        "direction": 1,
+        "entry_time": "2026-02-27T14:00:00+00:00",
+        "exit_time": "2026-03-01T23:00:00+00:00",
+        "entry_price": 5223.464,
+        "tp_price": 5282.051,
+        "exit_price": 5319.272,
+        "lots": 0.01,
+        "pnl_money": 95.81,
+        "r_multiple": 3.2706,
+        "total_cost_money": 0.34
+      }
+    ],
+    "sl_gap_trades": [
+      {
+        "direction": -1,
+        "entry_time": "2025-05-01T10:00:00+00:00",
+        "exit_time": "2025-05-01T22:00:00+00:00",
+        "entry_price": 3218.529,
+        "sl_price": 3240.185,
+        "exit_price": 3241.138,
+        "lots": 0.02,
+        "pnl_money": -45.22,
+        "r_multiple": -1.044,
+        "total_cost_money": 0.52
+      },
+      {
+        "direction": 1,
+        "entry_time": "2025-05-09T16:00:00+00:00",
+        "exit_time": "2025-05-11T22:00:00+00:00",
+        "entry_price": 3345.376,
+        "sl_price": 3323.565,
+        "exit_price": 3282.255,
+        "lots": 0.02,
+        "pnl_money": -126.24,
+        "r_multiple": -2.894,
+        "total_cost_money": 0.52
+      },
+      {
+        "direction": 1,
+        "entry_time": "2026-04-17T13:00:00+00:00",
+        "exit_time": "2026-04-19T22:00:00+00:00",
+        "entry_price": 4846.533,
+        "sl_price": 4819.324,
+        "exit_price": 4774.48,
+        "lots": 0.02,
+        "pnl_money": -144.11,
+        "r_multiple": -2.6482,
+        "total_cost_money": 0.76
+      },
+      {
+        "direction": -1,
+        "entry_time": "2026-05-22T15:00:00+00:00",
+        "exit_time": "2026-05-24T22:00:00+00:00",
+        "entry_price": 4500.769,
+        "sl_price": 4528.396,
+        "exit_price": 4545.795,
+        "lots": 0.02,
+        "pnl_money": -90.05,
+        "r_multiple": -1.6298,
+        "total_cost_money": 0.76
+      }
+    ],
+    "pnl_sum_vs_equity_delta_diff": -0.0,
+    "all_costs_non_negative": true,
+    "hourly_sharpe_formula": {
+      "n_hourly_returns": 7104,
+      "elapsed_days": 440.12,
+      "elapsed_years": 1.205,
+      "bars_per_year_used": 5895.45,
+      "sqrt_bars_per_year": 76.782,
+      "hourly_mean_bps": 0.19457,
+      "hourly_std_bps": 7.71641,
+      "sharpe_hourly": 1.936
+    }
+  },
+  "baseline_a": {
+    "name": "Baseline A \u2014 H1 Session Trend-Breakout",
+    "params": {
+      "ema_fast": 50,
+      "ema_slow": 200,
+      "donchian_window": 20,
+      "atr_period": 14,
+      "sl_atr_mult": 1.5,
+      "tp_atr_mult": 3.0,
+      "max_spread_points": 300,
+      "allowed_hours_utc": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "blocked_hours_utc": [
+        19,
+        20,
+        21,
+        22
+      ]
+    },
+    "metrics": {
+      "initial_equity": 10000.0,
+      "final_equity": 11458.08,
+      "net_profit": 1458.08,
+      "total_return_pct": 14.58,
+      "cagr_pct": 11.96,
+      "sharpe_ratio": 1.936,
+      "max_drawdown_pct": 4.6,
+      "total_trades": 124,
+      "long_trades": 75,
+      "short_trades": 49,
+      "win_rate_pct": 44.35,
+      "profit_factor": 1.46,
+      "gross_profit": 4625.99,
+      "gross_loss": 3167.9,
+      "expectancy_r": 0.307,
+      "avg_win_r": 2.023,
+      "avg_loss_r": -1.061,
+      "total_cost_money": 77.74,
+      "avg_entry_spread_pts": 189.9,
+      "exit_reasons": {
+        "SL_GAP": 4,
+        "TP": 54,
+        "SL": 65,
+        "TP_GAP": 1
+      },
+      "daily_breaker_trips": 0,
+      "skipped_session": 10,
+      "skipped_spread": 0,
+      "skipped_daily_limit": 0,
+      "skipped_min_lot": 2,
+      "buy_and_hold": {
+        "total_return_pct": 19.85,
+        "cagr_pct": 16.21,
+        "sharpe_ratio": 0.706,
+        "max_drawdown_pct": 28.76
+      }
+    },
+    "daily_metrics": {
+      "days_observed": 376,
+      "daily_returns_count": 375,
+      "days_per_year_obs": 311.29,
+      "total_return_pct": 14.58,
+      "cagr_pct": 11.96,
+      "sharpe_daily_252": 1.547,
+      "sharpe_daily_obs": 1.719,
+      "max_drawdown_daily_pct": 4.27
+    }
+  },
+  "baseline_b": {
+    "name": "Baseline B \u2014 H1 Confirmed Trend-Pullback",
+    "params": {
+      "ema_pullback": 20,
+      "ema_fast": 50,
+      "ema_slow": 200,
+      "lookback_bars": 3,
+      "ema200_max_breach_atr": 0.5,
+      "atr_period": 14,
+      "sl_atr_mult": 1.5,
+      "tp_atr_mult": 3.0,
+      "max_spread_points": 300,
+      "allowed_hours_utc": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "blocked_hours_utc": [
+        19,
+        20,
+        21,
+        22
+      ]
+    },
+    "metrics": {
+      "initial_equity": 10000.0,
+      "final_equity": 11380.18,
+      "net_profit": 1380.18,
+      "total_return_pct": 13.8,
+      "cagr_pct": 11.33,
+      "sharpe_ratio": 1.533,
+      "max_drawdown_pct": 4.05,
+      "total_trades": 177,
+      "long_trades": 109,
+      "short_trades": 68,
+      "win_rate_pct": 40.68,
+      "profit_factor": 1.301,
+      "gross_profit": 5963.87,
+      "gross_loss": 4583.68,
+      "expectancy_r": 0.198,
+      "avg_win_r": 2.0,
+      "avg_loss_r": -1.037,
+      "total_cost_money": 112.83,
+      "avg_entry_spread_pts": 192.5,
+      "exit_reasons": {
+        "SL": 101,
+        "SL_GAP": 4,
+        "TP": 72
+      },
+      "daily_breaker_trips": 0,
+      "skipped_session": 13,
+      "skipped_spread": 0,
+      "skipped_daily_limit": 0,
+      "skipped_min_lot": 13,
+      "buy_and_hold": {
+        "total_return_pct": 19.85,
+        "cagr_pct": 16.21,
+        "sharpe_ratio": 0.706,
+        "max_drawdown_pct": 28.76
+      }
+    },
+    "daily_metrics": {
+      "days_observed": 376,
+      "daily_returns_count": 375,
+      "days_per_year_obs": 311.29,
+      "total_return_pct": 13.8,
+      "cagr_pct": 11.33,
+      "sharpe_daily_252": 1.385,
+      "sharpe_daily_obs": 1.539,
+      "max_drawdown_daily_pct": 3.57
+    }
+  },
+  "combined_50_50": {
+    "allocation": "50% Breakout + 50% Pullback (average daily returns, equiv. 0.25% risk/sleeve on total equity)",
+    "final_equity": 11428.82,
+    "hourly_sharpe": 2.052,
+    "hourly_max_drawdown_pct": 3.32,
+    "daily_metrics": {
+      "days_observed": 376,
+      "daily_returns_count": 375,
+      "days_per_year_obs": 311.29,
+      "total_return_pct": 14.29,
+      "cagr_pct": 11.72,
+      "sharpe_daily_252": 1.744,
+      "sharpe_daily_obs": 1.939,
+      "max_drawdown_daily_pct": 3.0
+    }
+  },
+  "buy_and_hold": {
+    "hourly_metrics": {
+      "total_return_pct": 19.85,
+      "cagr_pct": 16.21,
+      "sharpe_ratio": 0.706,
+      "max_drawdown_pct": 28.76
+    },
+    "daily_metrics": {
+      "days_observed": 376,
+      "daily_returns_count": 375,
+      "days_per_year_obs": 311.29,
+      "total_return_pct": 19.57,
+      "cagr_pct": 15.99,
+      "sharpe_daily_252": 0.615,
+      "sharpe_daily_obs": 0.684,
+      "max_drawdown_daily_pct": 27.34
+    }
+  },
+  "correlation": {
+    "daily_ret_corr_all_days": 0.4063,
+    "daily_ret_corr_any_active_day": 0.4041,
+    "daily_ret_corr_both_active_days": 0.5562,
+    "hourly_ret_corr": 0.3919,
+    "any_active_days_count": 263,
+    "both_active_days_count": 116,
+    "unique_entry_days_a": 113,
+    "unique_entry_days_b": 145,
+    "shared_entry_days": 62
+  },
+  "chart": "results\\baseline_breakout_vs_pullback_is.png"
+}
