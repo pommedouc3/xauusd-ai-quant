@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-24 15:55 WIB
+- **Terakhir diperbarui**: 2026-12-24 16:01 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: Fase 1 selesai — Koneksi MT5 Demo terverifikasi & data historis `XAUUSDm` tersimpan (menunggu review sebelum `git commit`)
+- **Tahap**: Fase 2A (EDA `XAUUSDm`) selesai — menunggu review pemilik sebelum `git commit` Bagian B
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -11,39 +11,39 @@
 ### Selesai
 - Struktur folder proyek tersedia (`src/`, `tests/`, `data/`, `results/`, `docs/00-context/`, `docs/01-hypotheses/`, `docs/02-backtest-logs/`, `docs/03-demo-journal/`).
 - Virtual environment `.venv/` menggunakan **Python 3.14.8**.
-- 4 file fondasi proyek + `README.md` telah dibuat, di-commit (`72dd1e8`), dan di-push ke `origin/main`.
-- File `.env` berhasil dipindahkan dari `.env.example` (template `.env.example` sudah di-restore bersih tanpa diff), dan `git check-ignore -v .env` lolos (`.gitignore:2:.env`).
-- Dependensi Python berhasil diinstal di `.venv/` (termasuk wheel resmi `metatrader5==5.0.6231` untuk `cp314-win_amd64`, `pandas==3.1.2`, `numpy==2.5.5`, `python-dotenv==1.2.4`, `matplotlib==3.11.2`) dan dicatat ke `requirements.txt`.
-- `src/mt5_client.py` (murni *read-only*, *fail-closed* Demo guard, `mt5.shutdown()` di `finally`) berhasil dibuat dan dijalankan dengan exit code `0`.
-- **Verifikasi Akun MT5 Demo**:
-  - `TRADING_MODE=DEMO`, `account_info().trade_mode == DEMO` (verified)
-  - Login: `*****3841` | Server: `Exness-MT5Trial14` | Company: `Exness Technologies Ltd`
-  - Currency: `USD` | Leverage: `1:400`
-  - Terminal: `MetaTrader 5` build `6416` (`connected=True`)
-- **Spesifikasi Simbol `XAUUSDm`**:
-  - `digits=3`, `point=0.001`, `spread=200` pts (`0.200`)
-  - `trade_contract_size=100.0`, `trade_tick_value=0.1`, `trade_tick_size=0.001`
-  - `volume_min=0.01`, `volume_step=0.01`, `currency_profit=USD`
-  - Tick terakhir (`2026-12-24T08:55:00+00:00`): `bid=3654.959`, `ask=3655.159`, spread `0.2` (`200.0 pts`)
-- **Dataset Historis Tersimpan (closed bars, `start_pos=1`, UTC, ter-ignore Git)**:
-  - `data/xauusd_m15.csv` — `10.000` bar | `2026-07-24T07:30:00+00:00` s.d. `2026-12-24T08:30:00+00:00` | `last_bar_spread=200 pts` | `median_spread=240.0 pts`
-  - `data/xauusd_h1.csv` — `10.000` bar | `2025-04-16T20:00:00+00:00` s.d. `2026-12-24T07:00:00+00:00` | `last_bar_spread=200 pts` | `median_spread=200.0 pts`
+- Commit awal workspace (`72dd1e8`) dan **checkpoint Fase 1 (`4945113`)** (`feat: add read-only MT5 Demo client and historical XAUUSD fetcher`) sudah di-push ke `origin/main`.
+- `.env` tetap ter-ignore (`.gitignore:2:.env`), template `.env.example` bersih.
+- Akun MT5 Demo `Exness-MT5Trial14` (`*****3841`) terverifikasi; `data/xauusd_m15.csv` dan `data/xauusd_h1.csv` (masing-masing 10.000 closed bar UTC) tersimpan lokal di `data/` (ter-ignore Git).
+- **Fase 2A — EDA `XAUUSDm` selesai (belum di-commit)**:
+  - Skrip [src/eda.py](../../src/eda.py) dibuat dan dijalankan lewat `.venv/` (exit code `0`).
+  - 3 grafik resolusi tinggi + ringkasan JSON tersimpan di `results/`:
+    - `results/eda_session_profile_h1.png`
+    - `results/eda_returns_h1.png`
+    - `results/eda_m15_profile.png`
+    - `results/eda_summary.json`
+  - Laporan EDA lengkap untuk Obsidian tersimpan di `docs/01-hypotheses/00-eda-xauusd.md`.
+  - **Temuan inti**:
+    - Puncak volatilitas utama `12:00–15:00 UTC` (puncak `13:00` range rata-rata `$27,37/oz`), puncak sekunder Asia `01:00 UTC` (`$25,57/oz`), rollover/break harian di `21:00–22:00 UTC` (bergeser ikut US DST; jam `21:00` hanya 119 bar, `22:00` 310 bar), dan ekor spread ekstrem di `19:00–20:00 UTC` (max `768–773 pts`).
+    - Rezim spread bergeser dari `159–160 pts` (Apr 2025–Jan 2026) ke `240–280 pts` (Feb–Nov 2026, P95 `364 pts` di Mar 2026) lalu `200 pts` (Des 2026). Ini menjelaskan mengapa median spread M15 (`240 pts`) > H1 (`200 pts`).
+    - Return sangat *fat-tailed* (`H1` skew `-1,04`, excess kurtosis `19,44`; `M15` excess kurtosis `13,09`). Lag-1 *mean-reversion* sangat lemah (M15 `-0,0210` ≈ `0,32 bps` < spread `~0,60 bps`), sementara momentum multi-jam (`H1` lag 8 `+0,0243`, `M15` lag 4 `+0,0363` & lag 8 `+0,0405`) dan ***volatility clustering*** (`|ret|` ACF H1 lag 1 `+0,2525`) jauh lebih kuat.
+    - Rekomendasi split kronologis H1: **IS `7.105` bar (`71,05%`)** `2025-04-16 20:00` → `2026-06-30 23:00 UTC` | **OOS `2.895` bar (`28,95%`)** `2026-07-01 00:00` → `2026-12-24 07:00 UTC` (+ purge/embargo `24–48` bar).
 
 ### Belum Dimulai / Menunggu
-- Review hasil Fase 1 oleh pemilik proyek sebelum `git commit` (`requirements.txt`, `src/mt5_client.py`, `docs/00-context/STATUS.md`).
-- Dokumentasi hipotesis strategi pertama & desain eksperimen di `docs/01-hypotheses/`.
-- Pembuatan modul fitur kausal (`shift(1)`), backtest engine (spread/komisi/slippage + split kronologis IS/OOS), dan risk guard (SL wajib + batas *max daily loss*).
+- Review hasil Fase 2A (grafik + `docs/01-hypotheses/00-eda-xauusd.md`) sebelum `git commit` Bagian B.
+- Penulisan dokumen hipotesis strategi pertama di `docs/01-hypotheses/`.
+- Pembuatan modul backtest engine (spread aktual/konservatif + komisi/slippage + split kronologis IS/OOS), risk guard (SL wajib + *max daily loss*), dan unit test anti *look-ahead bias*.
 
 ## Blocker & Catatan Teknis
-- Tidak ada blocker teknis.
-- Perhatikan untuk asumsi biaya backtest `XAUUSDm`: median spread bar M15 (`240.0 pts` / `0.240`) sedikit lebih tinggi dari H1 (`200.0 pts` / `0.200`) — gunakan spread aktual per bar atau minimal konservatif (`>= 200–240 pts`) plus asumsi komisi/slippage bila relevan.
-- `git commit` sengaja **belum** dijalankan hingga pemilik proyek selesai mengecek hasil Fase 1.
+- Tidak ada blocker teknis untuk riset `H1`.
+- **Peringatan data leakage M15**: **100% dari `data/xauusd_m15.csv` (`2026-07-24` → `2026-12-24`) berada di dalam periode OOS H1 (`>= 2026-07-01`)**. Jangan melakukan tuning parameter pada file M15 tersebut; tarik histori M15 lebih panjang terlebih dahulu bila ingin riset strategi M15/MTF.
+- **Biaya backtest**: gunakan kolom `spread` aktual per bar (jangan konstan `160 pts`) karena rezim spread berubah signifikan pada 2026.
+- `git commit` untuk Bagian B (`src/eda.py`, `results/`, `docs/01-hypotheses/00-eda-xauusd.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
 
 ## Langkah Berikutnya
-1. **Review & Commit Fase 1**: Review `requirements.txt`, `src/mt5_client.py`, dan `docs/00-context/STATUS.md`, lalu commit bila sudah sesuai (pastikan `.env` dan `data/` tetap tidak ter-stage).
-2. **Audit Singkat Kualitas Data (EDA)**: Cek gap waktu (akhir pekan/libur), distribusi spread per jam/sesi, dan volatilitas `XAUUSDm` pada `M15` & `H1` untuk menetapkan asumsi biaya & jam trading.
-3. **Dokumentasikan Hipotesis Awal**: Tulis hipotesis strategi pertama di `docs/01-hypotheses/` lengkap dengan rencana split kronologis IS/OOS, aturan anti look-ahead (`shift(1)`), asumsi spread/komisi, serta aturan SL dan *max daily loss*.
-4. **Bangun Engine Backtest & Risk Guard + Unit Test**: Implementasikan modul di `src/` dan uji otomatis (termasuk uji anti look-ahead bias dan *daily loss circuit breaker*) di `tests/`.
+1. **Review & Commit Fase 2A**: Review grafik di `results/` dan laporan `docs/01-hypotheses/00-eda-xauusd.md`, lalu commit bila sudah sesuai.
+2. **Tulis Hipotesis Strategi #1 (Fase 2B)**: Definisikan aturan *entry/exit* kausal (`shift(1)`), filter sesi (`12:00–16:00 UTC` / hindari `20:00–23:00 UTC`), filter volatilitas ATR, SL berbasis ATR, dan batas *max daily loss* di `docs/01-hypotheses/`.
+3. **Bangun Backtest Engine & Risk Guard + Unit Test**: Implementasikan modul di `src/` beserta pengujian anti *look-ahead bias* dan *daily loss circuit breaker* di `tests/`.
+4. **Opsional — Perpanjang Histori M15**: Jika ingin memakai M15 untuk entry presisi atau konfirmasi MTF, tarik histori M15 sebelum `2026-07-01` agar tersedia periode IS yang sah.
 
 ## Log Handoff
 
@@ -53,3 +53,4 @@
 | 2026-12-24 14:59 | Antigravity | Buat `README.md`, rename branch ke `main`, set identitas Git global & remote `origin`, rapikan `STATUS.md` untuk initial commit & push ke `origin/main`. | `README.md`, `docs/00-context/STATUS.md` | Isi `.env` Demo, verifikasi dependensi Python/MT5, cek koneksi MT5 Demo, tarik data historis `XAUUSDm`. |
 | 2026-12-24 15:41 | Antigravity | Install dependensi Python 3.14 (`metatrader5==5.0.6231`, `pandas`, `numpy`, `python-dotenv`, `matplotlib`), buat `requirements.txt` & `src/mt5_client.py` (read-only); eksekusi tertunda karena `.env` belum ada di root. | `requirements.txt`, `src/mt5_client.py`, `docs/00-context/STATUS.md` | Tempatkan `.env` di root, jalankan `src/mt5_client.py`, verifikasi hasil & update `STATUS.md`. |
 | 2026-12-24 15:55 | Antigravity | Salin `.env.example` ke `.env`, restore template bersih, jalankan Fase 1 `src/mt5_client.py` (Demo `Exness-MT5Trial14` terverifikasi, 10.000 closed bar `M15` & `H1` tersimpan ke `data/`). Tanpa `git commit`. | `src/mt5_client.py`, `requirements.txt`, `docs/00-context/STATUS.md` | Review hasil Fase 1 & commit; lanjut EDA data & hipotesis awal di `docs/01-hypotheses/`. |
+| 2026-12-24 16:01 | Antigravity | Checkpoint Fase 1 di-commit & push (`4945113`). Selesaikan Fase 2A EDA (`src/eda.py`, 3 grafik + `eda_summary.json` di `results/`, laporan Obsidian `00-eda-xauusd.md`); Bagian B belum di-commit. | `src/eda.py`, `results/*`, `docs/01-hypotheses/00-eda-xauusd.md`, `docs/00-context/STATUS.md` | Review hasil EDA & commit; lanjut hipotesis #1 dan backtest engine + risk guard. |
