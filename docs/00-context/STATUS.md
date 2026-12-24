@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-24 16:36 WIB
+- **Terakhir diperbarui**: 2026-12-24 18:43 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: Evaluasi *One-Shot OOS* Frozen v1.0 selesai → **`FAIL` (3/5 kriteria gagal, JANGAN deploy v1.0)** — menunggu review pemilik sebelum `git commit` & keputusan riset v2.0 multi-tahun
+- **Tahap**: Siklus v1.0 resmi ditutup (`5553b00`, `FAIL / Do Not Deploy`); sanity check biaya selesai & data **`XAUUSDm` H1 multi-tahun (`2018–2026`, `52.977` bar)** siap untuk riset v2.0 — menunggu review sebelum commit Bagian B/C
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -11,43 +11,46 @@
 ### Selesai
 - Struktur folder proyek tersedia (`src/`, `tests/`, `data/`, `results/`, `docs/00-context/`, `docs/01-hypotheses/`, `docs/02-backtest-logs/`, `docs/03-demo-journal/`).
 - Virtual environment `.venv/` menggunakan **Python 3.14.8**.
-- Commit riwayat di `origin/main`:
+- Commit riwayat di `origin/main` (siklus v1.0 ditutup bersih):
   - `72dd1e8` — inisialisasi fondasi workspace
   - `4945113` — read-only MT5 Demo client & historical fetcher
   - `9fc03b2` — checkpoint Fase 2A (EDA `XAUUSDm`)
   - `b0a8d0f` — checkpoint Fase 2B (backtest engine, risk manager, Baseline v1.0 IS)
   - `457e8fc` — checkpoint komparasi Breakout vs Pullback IS
-  - `694b9da` — **checkpoint pra-OOS Fase 2C (bukti freeze sebelum OOS dibuka)**
-- `.env` dan `data/` tetap ter-ignore; file inti (`strategy_baseline.py`, `strategy_pullback.py`, `risk_manager.py`, `backtest.py`) **tidak diubah** saat maupun sesudah OOS.
-- **Evaluasi *One-Shot Out-of-Sample* Frozen v1.0 (`2026-07-03 02:00` → `2026-12-24 07:00 UTC`, `2.847` bar pasca-embargo `48` bar — belum di-commit)**:
-  - Dokumen freeze pra-OOS: `docs/01-hypotheses/04-v1-freeze-and-oos-criteria.md`.
-  - Evaluator ber-gate: `src/evaluate_oos.py --confirm-unlock-oos`.
-  - **Hasil Utama Combined 50/50 (`Friday flat = ON`, `+100 pts`) → `FAIL`:**
-    - Total Return: **`-1,46%`** (`FAIL`, syarat `> 0%`) | CAGR: `-3,05%`
-    - Profit Factor (A+B): **`0,897`** (`FAIL`, syarat `>= 1,15`) | `121` trade (`L=39`, `S=82`), WR `33,88%`, Exp `+0,003R`
-    - `Sharpe Daily √252`: **`-0,615`** (`FAIL`, syarat `>= 0,80`) | `ShpH = -0,703`
-    - Max DD Harian: **`2,41%`** (`PASS`, syarat `<= 8,0%`) | `DD_H = 2,58%`
-    - Worst Single-Trade R: **`-1,000R`** (`PASS`, syarat `>= -1,50R`) | `SL_GAP=0`, `TP_GAP=0`, `FF=6`
-    - Pembanding Buy & Hold OOS: **`-12,59%`** (`-12,41%` D), `ShpD252 = -0,869`, Max DD `26,44%` (`24,35%` D).
-    - Korelasi harian OOS A vs B: **`+0,4388`** (konsisten dengan IS `+0,4063`).
-  - **Diagnostik transparan**:
-    - Sensitivitas biaya `extra = 0, 100, 200, 300 pts`: `-1,46%`, `-1,46%`, `-1,47%`, `-1,47%` (kegagalan **bukan** karena biaya transaksi).
-    - Pembanding `Friday flat = OFF`: `+0,50%`, `ShpD252 = +0,220`, `PF = 1,032`, `DD = 2,06%`, `SL_GAP=0` — **masih `FAIL`** terhadap ambang `PF >= 1,15` & `Sharpe >= 0,80`.
-  - Artefak hasil: `results/v1_oos_evaluation.png`, `results/v1_oos_summary.json`, `docs/02-backtest-logs/04-v1-oos-evaluation.md`.
+  - `694b9da` — checkpoint pra-OOS Fase 2C (bukti freeze sebelum OOS dibuka)
+  - `5553b00` — **penutupan v1.0 (`FAIL / Do Not Deploy`) & update `README.md`**
+- **Sanity Check Sensitivitas Biaya OOS (Bagian B — selesai)**:
+  - Penyebab pasti perubahan return hanya `-1,46% → -1,47%` (`-$1,35` pada Combined 50/50) antara `extra_cost_points = 0` vs `300`:
+    1. Pada `src/backtest.py`, `sl_price`/`tp_price` untuk *Long* di-anchor ke `entry_price = open + cost` (bukan `open`), dan *Short* diisi tepat di `sl_price`/`tp_price` tanpa *exit slippage*. Artinya `extra_cost_points` **hanya** menggeser batas bar yang menyentuh SL/TP (efek probabilistik di sampel besar), **tidak** memotong dolar PnL trade yang tetap kena SL/TP.
+    2. Di sampel `115` trade SL/TP OOS, **`0` trade** berubah outcome antara `0` vs `300 pts` (`SL/TP PnL` tetap persis `-$100,13` untuk A dan `-$241,11` untuk B).
+    3. Selisih `-$1,50` (A: `0,05` lot × `$30`) dan `-$1,20` (B: `0,04` lot × `$30`) murni berasal dari **`6` trade `FRIDAY_FLAT`** (`0,5 × (-$1,50 - $1,20) = -$1,35` = `-0,0135%`).
+  - **Tindak lanjut v2.0**: Pisahkan `spread` (mekanisme Bid/Ask barrier) dari **`commission_per_lot`** dan **`slippage_points`** (dipotong langsung dari PnL terealisasi saat entry/SL/market exit) agar uji stres biaya realistis bahkan di sampel terbatas. *(Arsip hasil v1.0 tidak diubah retroaktif.)*
+- **Data Historis `XAUUSDm` H1 Multi-Tahun (Bagian C — selesai, belum di-commit)**:
+  - `src/mt5_client.py` diperluas dengan opsi `--multiyear-h1 --start-year 2018` (`mt5.copy_rates_range` per blok tahunan, tetap *read-only* & *fail-closed* Demo guard, arsip `data/xauusd_h1.csv` tidak ditimpa).
+  - Dataset tersimpan: **`data/xauusd_h1_multiyear.csv`** (di-ignore Git).
+  - **Audit Kualitas**:
+    - Total bar: **`52.977` closed H1 bar** | **`2018-01-02T06:00:00+00:00` → `2026-12-24T10:00:00+00:00`** (9 tahun penuh).
+    - Gap besar (`> 120 jam / 5 hari kalender`): **`0`**.
+    - Kelengkapan `spread`: **`52.977 / 52.977` non-null**; terdapat `21` bar `spread == 0` (`2019: 15`, `2021: 2`, `2023: 4`) yang wajib dibersihkan secara kausal (mis. *floor* spread > 0 / ffill) sebelum backtest v2.0.
+    - Rezim harga & spread: `2018` (`1.166–1.365`, med `163`), `2019` (`1.268–1.555`, med `260`), `2020` (`1.456–2.070`, med `300`, P95 `624`, max **`2.400`**), `2021` (`1.678–1.958`, med `200`), `2022` (`1.617–2.069`, med `200`, max `1.955`), `2023` (`1.808–2.118`, med `200`), `2024` (`1.987–2.789`, med `199`), `2025` (`2.624–4.547`, med `160`), `2026` (`3.446–5.563`, med `240`, P95 `280`).
 
 ### Belum Dimulai / Menunggu
-- Review hasil evaluasi One-Shot OOS sebelum `git commit` Bagian B.
-- Pengambilan histori `XAUUSDm` H1 multi-tahun (`5–10` tahun jika tersedia di Exness MT5) untuk siklus riset v2.0 lintas rezim.
+- Review & `git commit` perubahan `src/mt5_client.py` + `docs/00-context/STATUS.md` (Bagian B/C).
+- Desain **v2.0**:
+  1. Perbaiki model biaya di backtest engine (pisahkan `spread` barrier vs `commission` + `slippage` langsung pada PnL) dan sanitasi `21` bar `spread == 0` secara kausal.
+  2. EDA multi-tahun `2018–2026` (perubahan rezim volatilitas, *spread-to-ATR*, serta kinerja *baseline* v1.0 di tiap tahun untuk diagnostik awal).
+  3. Rancang protokol **Rolling / Anchored Walk-Forward** lintas tahun + holdout terbaru & uji ulang strategi maupun *regime-aware AI Meta-Labeling* dengan sampel besar (`>= 1.000+` trade).
 
 ## Blocker & Catatan Teknis
-- **Keputusan deployment**: v1.0 **`FAIL`** pada evaluasi One-Shot OOS — **jangan** dilanjutkan ke eksekusi forward-test sebagai strategi tervalidasi.
-- **Integritas data**: Rentang `2026-07-01` → `2026-12-24 UTC` kini berstatus **sudah dilihat/terpakai**; dilarang melakukan *re-tuning* parameter v1.0 pada rentang ini.
-- `git commit` Bagian B (`docs/01-hypotheses/04-v1-freeze-and-oos-criteria.md`, `src/evaluate_oos.py`, `results/v1_oos_evaluation.png`, `results/v1_oos_summary.json`, `docs/02-backtest-logs/04-v1-oos-evaluation.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
+- Tidak ada blocker teknis.
+- `data/xauusd_h1.csv` (arsip v1.0) dan `data/xauusd_h1_multiyear.csv` (v2.0) sama-sama ter-ignore Git (`data/`).
+- Perhatikan pada v2.0: filter tetap `max_spread_points = 300` akan memblokir banyak bar normal di `2019–2020`; pertimbangkan filter relatif berbasis **`spread / ATR_14`** atau persentil kausal.
+- `git commit` untuk Bagian B/C (`src/mt5_client.py`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
 
 ## Langkah Berikutnya
-1. **Review & Commit Hasil OOS v1.0**: Simpan hasil `FAIL` secara jujur ke repositori Git sebagai catatan riset yang utuh.
-2. **Perpanjang Data Historis `XAUUSDm` (v2.0)**: Cek batas histori maksimum `H1` (dan `M15` bila perlu) di Exness MT5 (`copy_rates_range`) untuk memperoleh `5–10` tahun data lintas berbagai rezim pasar (sideways, COVID, kenaikan suku bunga, reli 2024–2025, koreksi 2026).
-3. **Riset v2.0 Berbasis *Rolling Walk-Forward***: Rancang hipotesis baru (mis. filter rezim tren/volatilitas jangka panjang, strategi *mean-reversion/range* atau horizon lebih tinggi, serta uji ulang *Friday flat* pada ratusan akhir pekan) dan uji ulang AI Meta-Labeling hanya bila sampel trade sudah `>= 1.000`.
+1. **Review & Commit Multi-Year Fetcher**: Review `src/mt5_client.py` dan audit `xauusd_h1_multiyear.csv`, lalu commit & push.
+2. **Backtest Engine v2.0 (Biaya Realistis)**: Tambahkan `commission_per_lot` + `slippage_points` yang langsung mengurangi PnL terealisasi, sanitasi `21` bar `spread == 0` secara kausal, dan perbaiki 2 warning deprecation minor (`day_of_week`, `alpha`).
+3. **EDA & Diagnostik Multi-Rezim (`2018–2026`)**: Petakan rezim pasar & *spread/ATR* per tahun, lalu rancang protokol *Rolling Walk-Forward* v2.0 beserta hipotesis baru di `docs/01-hypotheses/`.
 
 ## Log Handoff
 
@@ -62,3 +65,4 @@
 | 2026-12-24 16:14 | Antigravity | Checkpoint Fase 2B di-commit & push (`b0a8d0f`). Sanity check Baseline A lolos 100%, buat `strategy_pullback.py` & `compare_baselines.py`, `pytest` 11/11 passed. Combined 50/50 IS: `+14.29%`, `ShpD252 1.744`, DD_D `3.00%` (korelasi `+0.4063`). Tanpa `git commit`. | `src/strategy_pullback.py`, `src/compare_baselines.py`, `tests/test_backtest.py`, `docs/01-hypotheses/02-h1-pullback-comparison.md`, `docs/02-backtest-logs/02-breakout-vs-pullback-is.md`, `results/baseline_breakout_vs_pullback_is*`, `docs/00-context/STATUS.md` | Review hasil & commit; putuskan A saja vs A+B untuk Fase 2C (AI Meta-Labeling IS-only). |
 | 2026-12-24 16:28 | Antigravity | Checkpoint A vs B di-commit & push (`457e8fc`). Install `scikit-learn 1.10.0`, jalankan Friday-flat ablation (`KEEP`: Combined `ShpD252 1.744->2.020`, DD `3.00->2.15%`, `worstR -2.894->-1.061R`) & AI Meta-Labeling Purged WF (`DROP`: `LogReg` & `RF` kalah Log-Loss/Brier dari Dummy dan menurunkan Sharpe OOF). `pytest` 14/14 passed. Tanpa `git commit`. | `requirements.txt`, `src/backtest.py`, `src/meta_labeling.py`, `tests/test_meta_labeling.py`, `results/friday_flat_ablation_is.png`, `results/meta_labeling_wf_is.png`, `results/meta_labeling_and_weekend_is_summary.json`, `docs/01-hypotheses/03-ai-meta-labeling-and-weekend-risk.md`, `docs/02-backtest-logs/03-weekend-risk-and-ai-meta-labeling-is.md`, `docs/00-context/STATUS.md` | Review & commit; putuskan *final freeze* Combined 50/50 + Friday flat sebelum uji OOS tunggal. |
 | 2026-12-24 16:36 | Antigravity | Checkpoint pra-OOS di-commit & push (`694b9da`). One-Shot OOS Frozen v1.0 selesai: **`FAIL`** (`-1.46%`, PF `0.897`, `ShpD252 -0.615`, DD `2.41%`, `worstR -1.000R`; B&H `-12.59%`). File core tidak diubah; tanpa `git commit`. | `docs/01-hypotheses/04-v1-freeze-and-oos-criteria.md`, `src/evaluate_oos.py`, `results/v1_oos_evaluation.png`, `results/v1_oos_summary.json`, `docs/02-backtest-logs/04-v1-oos-evaluation.md`, `docs/00-context/STATUS.md` | Review hasil OOS & commit; tarik histori H1 multi-tahun untuk riset v2.0 lintas rezim. |
+| 2026-12-24 18:43 | Antigravity | Tutup v1.0 & push (`5553b00`). Temukan akar sensitivitas biaya (SL/TP di-anchor ke `entry_price` tanpa exit slippage → hanya 6 trade `FRIDAY_FLAT` berubah `-$1,35`). Tarik `data/xauusd_h1_multiyear.csv` (`52.977` bar, `2018-01-02` → `2026-12-24 UTC`, `0` gap besar, `21` bar `spread==0`). Tanpa `git commit` Bagian B/C. | `src/mt5_client.py`, `docs/00-context/STATUS.md` | Review & commit; perbaiki model biaya v2.0 & mulai EDA/Walk-Forward lintas rezim `2018–2026`. |

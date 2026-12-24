@@ -10,8 +10,10 @@ Safety guarantees:
 
 from __future__ import annotations
 
+import argparse
 import os
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +46,10 @@ TIMEFRAME_SPECS: tuple[tuple[str, int, str], ...] = (
     ("M15", mt5.TIMEFRAME_M15, "xauusd_m15.csv"),
     ("H1", mt5.TIMEFRAME_H1, "xauusd_h1.csv"),
 )
+
+DEFAULT_MULTIYEAR_START_YEAR = 2018
+MULTIYEAR_H1_FILENAME = "xauusd_h1_multiyear.csv"
+LARGE_GAP_HOURS_THRESHOLD = 120.0  # >5 calendar days flags non-weekend gaps
 
 
 @dataclass(frozen=True)
@@ -205,20 +211,7 @@ def _get_symbol_specs(symbol: str) -> tuple[dict[str, Any], dict[str, Any]]:
     return specs, tick_snapshot
 
 
-def _fetch_closed_bars(symbol: str, timeframe_const: int, target_bars: int = TARGET_BARS) -> pd.DataFrame:
-    """Fetch closed OHLCV bars (starting at pos=1 to exclude the live forming candle)."""
-    counts_to_try = [target_bars] + [c for c in FALLBACK_BAR_COUNTS if c < target_bars]
-    rates = None
-    for count in counts_to_try:
-        rates = mt5.copy_rates_from_pos(symbol, timeframe_const, 1, count)
-        if rates is not None and len(rates) > 0:
-            break
-
-    if rates is None or len(rates) == 0:
-        raise RuntimeError(
-            f"Gagal menarik data historis untuk '{symbol}' (last_error={mt5.last_error()})."
-        )
-
+def _normalize_rates_df(rates: Any) -> pd.DataFrame:
     df = pd.DataFrame(rates)
     df["time"] = pd.to_datetime(df["time"], unit="s", utc=True)
     df = df.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
@@ -235,6 +228,144 @@ def _fetch_closed_bars(symbol: str, timeframe_const: int, target_bars: int = TAR
     ]
     existing_cols = [col for col in ordered_cols if col in df.columns]
     return df[existing_cols]
+
+
+def _fetch_closed_bars(symbol: str, timeframe_const: int, target_bars: int = TARGET_BARS) -> pd.DataFrame:
+    """Fetch closed OHLCV bars (starting at pos=1 to exclude the live forming candle)."""
+    counts_to_try = [target_bars] + [c for c in FALLBACK_BAR_COUNTS if c < target_bars]
+    rates = None
+    for count in counts_to_try:
+        rates = mt5.copy_rates_from_pos(symbol, timeframe_const, 1, count)
+        if rates is not None and len(rates) > 0:
+            break
+
+    if rates is None or len(rates) == 0:
+        raise RuntimeError(
+            f"Gagal menarik data historis untuk '{symbol}' (last_error={mt5.last_error()})."
+        )
+
+    return _normalize_rates_df(rates)
+
+
+def _audit_multiyear_df(df: pd.DataFrame) -> dict[str, Any]:
+    """Compute per-year bar counts, price range, spread completeness, and large gaps."""
+    years: list[dict[str, Any]] = []
+    for year, g in df.groupby(df["time"].dt.year, sort=True):
+        sp = g["spread"]
+        years.append(
+            {
+                "year": int(year),
+                "bars": int(len(g)),
+                "start_utc": g["time"].iloc[0].isoformat(),
+                "end_utc": g["time"].iloc[-1].isoformat(),
+                "close_min": round(float(g["close"].min()), 3),
+                "close_max": round(float(g["close"].max()), 3),
+                "spread_non_null": int(sp.notna().sum()),
+                "spread_zero_count": int((sp == 0).sum()),
+                "spread_median": round(float(sp.median()), 1),
+                "spread_p95": round(float(sp.quantile(0.95)), 1),
+                "spread_max": int(sp.max()),
+            }
+        )
+
+    diffs_hours = df["time"].diff().dt.total_seconds() / 3600.0
+    gap_idx = diffs_hours[diffs_hours > LARGE_GAP_HOURS_THRESHOLD].sort_values(ascending=False)
+    large_gaps = [
+        {
+            "prev_bar_utc": df["time"].iloc[int(i) - 1].isoformat(),
+            "next_bar_utc": df["time"].iloc[int(i)].isoformat(),
+            "gap_hours": round(float(diffs_hours.iloc[int(i)]), 1),
+            "gap_days": round(float(diffs_hours.iloc[int(i)]) / 24.0, 1),
+        }
+        for i in gap_idx.index[:15]
+    ]
+
+    return {
+        "total_bars": int(len(df)),
+        "start_utc": df["time"].iloc[0].isoformat(),
+        "end_utc": df["time"].iloc[-1].isoformat(),
+        "years": years,
+        "large_gap_count": int(len(gap_idx)),
+        "large_gaps_top15": large_gaps,
+    }
+
+
+def run_multiyear_h1_fetch(
+    start_year: int = DEFAULT_MULTIYEAR_START_YEAR,
+    env_path: Path = ENV_PATH,
+    data_dir: Path = DATA_DIR,
+    filename: str = MULTIYEAR_H1_FILENAME,
+) -> dict[str, Any]:
+    """Fetch multi-year closed H1 bars in yearly chunks via ``copy_rates_range`` (read-only)."""
+    config = load_config(env_path)
+    output_path = data_dir / filename
+    result: dict[str, Any] = {
+        "trading_mode": config.trading_mode,
+        "symbol": config.symbol,
+        "output_path": str(output_path.relative_to(PROJECT_ROOT)),
+        "chunk_status": [],
+    }
+
+    try:
+        account_info = _connect_and_verify_demo(config)
+        terminal_info = mt5.terminal_info()
+        result["account"] = {
+            "login_masked": _mask_login(account_info.login),
+            "server": account_info.server,
+            "trade_mode": "DEMO",
+            "company": account_info.company,
+        }
+        result["terminal"] = {
+            "connected": bool(terminal_info.connected) if terminal_info else False,
+            "name": terminal_info.name if terminal_info else "unknown",
+            "build": terminal_info.build if terminal_info else None,
+        }
+
+        specs, _ = _get_symbol_specs(config.symbol)
+        result["symbol_specs"] = specs
+
+        # Identify the latest closed H1 bar timestamp so we never store the live forming candle.
+        latest_closed_rates = mt5.copy_rates_from_pos(config.symbol, mt5.TIMEFRAME_H1, 1, 1)
+        if latest_closed_rates is None or len(latest_closed_rates) == 0:
+            raise RuntimeError(f"Gagal membaca bar H1 tertutup terakhir: {mt5.last_error()}")
+        last_closed_ts = pd.to_datetime(int(latest_closed_rates[0]["time"]), unit="s", utc=True)
+        last_closed_dt = last_closed_ts.to_pydatetime()
+
+        frames: list[pd.DataFrame] = []
+        for year in range(start_year, last_closed_dt.year + 1):
+            chunk_start = datetime(year, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+            chunk_end = min(datetime(year, 12, 31, 23, 59, 59, tzinfo=timezone.utc), last_closed_dt)
+            rates = mt5.copy_rates_range(config.symbol, mt5.TIMEFRAME_H1, chunk_start, chunk_end)
+            if rates is None or len(rates) == 0:
+                result["chunk_status"].append(
+                    {"year": year, "bars": 0, "note": f"kosong / tidak tersedia (last_error={mt5.last_error()})"}
+                )
+                continue
+            chunk_df = _normalize_rates_df(rates)
+            frames.append(chunk_df)
+            result["chunk_status"].append(
+                {
+                    "year": year,
+                    "bars": int(len(chunk_df)),
+                    "start_utc": chunk_df["time"].iloc[0].isoformat(),
+                    "end_utc": chunk_df["time"].iloc[-1].isoformat(),
+                }
+            )
+
+        if not frames:
+            raise RuntimeError(f"Tidak ada data H1 multi-tahun yang berhasil ditarik untuk '{config.symbol}'.")
+
+        full_df = pd.concat(frames, ignore_index=True)
+        full_df = full_df.loc[full_df["time"] <= last_closed_ts]
+        full_df = full_df.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
+
+        data_dir.mkdir(parents=True, exist_ok=True)
+        full_df.to_csv(output_path, index=False)
+        result["audit"] = _audit_multiyear_df(full_df)
+    finally:
+        mt5.shutdown()
+
+    return result
 
 
 def run_phase1_fetch(
@@ -333,9 +464,61 @@ def _print_summary(summary: dict[str, Any]) -> None:
         )
 
 
+def _print_multiyear_summary(summary: dict[str, Any]) -> None:
+    account = summary["account"]
+    terminal = summary["terminal"]
+    audit = summary["audit"]
+
+    print("=== STATUS AKUN MT5 (READ-ONLY, MULTI-YEAR H1) ===")
+    print(f"TRADING_MODE : {summary['trading_mode']} | Account Mode: {account['trade_mode']} (verified)")
+    print(f"Login        : {account['login_masked']} | Server: {account['server']}")
+    print(f"Terminal     : {terminal['name']} (build {terminal['build']}, connected={terminal['connected']})")
+    print(f"Output File  : {summary['output_path']}")
+    print(f"Total Bar H1 : {audit['total_bars']:,} | {audit['start_utc']} -> {audit['end_utc']}")
+
+    print("\n=== STATUS PER BLOK TAHUNAN ===")
+    for ch in summary["chunk_status"]:
+        if ch["bars"] == 0:
+            print(f"  {ch['year']}: 0 bar | {ch['note']}")
+        else:
+            print(f"  {ch['year']}: {ch['bars']:,} bar | {ch['start_utc']} -> {ch['end_utc']}")
+
+    print("\n=== RINGKASAN HARGA & SPREAD PER TAHUN ===")
+    print(f"{'Tahun':<6} {'Bar':>6} {'Close Min':>11} {'Close Max':>11} {'Spr NonNull':>12} {'Spr==0':>7} {'Med':>7} {'P95':>7} {'Max':>7}")
+    for y in audit["years"]:
+        print(
+            f"{y['year']:<6} {y['bars']:>6,} {y['close_min']:>11.3f} {y['close_max']:>11.3f} "
+            f"{y['spread_non_null']:>12,} {y['spread_zero_count']:>7,} "
+            f"{y['spread_median']:>7.1f} {y['spread_p95']:>7.1f} {y['spread_max']:>7,}"
+        )
+
+    print(f"\n=== DETEKSI GAP BESAR (> {LARGE_GAP_HOURS_THRESHOLD:.0f} jam / 5 hari kalender) ===")
+    print(f"Jumlah gap besar: {audit['large_gap_count']}")
+    for g in audit["large_gaps_top15"]:
+        print(f"  {g['prev_bar_utc']} -> {g['next_bar_utc']} ({g['gap_hours']} jam / {g['gap_days']} hari)")
+
+
 def main() -> None:
-    summary = run_phase1_fetch()
-    _print_summary(summary)
+    parser = argparse.ArgumentParser(description="Read-only MT5 Demo client & XAUUSD fetcher.")
+    parser.add_argument(
+        "--multiyear-h1",
+        action="store_true",
+        help="Fetch multi-year closed H1 bars into data/xauusd_h1_multiyear.csv.",
+    )
+    parser.add_argument(
+        "--start-year",
+        type=int,
+        default=DEFAULT_MULTIYEAR_START_YEAR,
+        help="Earliest UTC calendar year to request for --multiyear-h1 (default: 2018).",
+    )
+    args = parser.parse_args()
+
+    if args.multiyear_h1:
+        summary = run_multiyear_h1_fetch(start_year=args.start_year)
+        _print_multiyear_summary(summary)
+    else:
+        summary = run_phase1_fetch()
+        _print_summary(summary)
 
 
 if __name__ == "__main__":
