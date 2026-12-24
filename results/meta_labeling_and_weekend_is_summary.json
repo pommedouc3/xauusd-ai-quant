@@ -1,0 +1,563 @@
+{
+  "segment": "IN_SAMPLE_ONLY",
+  "is_lock_end_utc": "2026-06-30T23:00:00+00:00",
+  "bars": 7105,
+  "pool_total_trades": 301,
+  "pool_breakout_trades": 124,
+  "pool_pullback_trades": 177,
+  "pool_pos_rate": 0.4219,
+  "friday_flat_ablation": {
+    "verdict": "KEEP",
+    "sharpe_delta_combined": 0.276,
+    "off": {
+      "baseline_a": {
+        "metrics": {
+          "initial_equity": 10000.0,
+          "final_equity": 11458.08,
+          "net_profit": 1458.08,
+          "total_return_pct": 14.58,
+          "cagr_pct": 11.96,
+          "sharpe_ratio": 1.936,
+          "max_drawdown_pct": 4.6,
+          "total_trades": 124,
+          "long_trades": 75,
+          "short_trades": 49,
+          "win_rate_pct": 44.35,
+          "profit_factor": 1.46,
+          "gross_profit": 4625.99,
+          "gross_loss": 3167.9,
+          "expectancy_r": 0.307,
+          "avg_win_r": 2.023,
+          "avg_loss_r": -1.061,
+          "total_cost_money": 77.74,
+          "avg_entry_spread_pts": 189.9,
+          "exit_reasons": {
+            "SL_GAP": 4,
+            "TP": 54,
+            "SL": 65,
+            "TP_GAP": 1
+          },
+          "daily_breaker_trips": 0,
+          "skipped_session": 10,
+          "skipped_spread": 0,
+          "skipped_daily_limit": 0,
+          "skipped_min_lot": 2,
+          "skipped_friday_flat": 0,
+          "buy_and_hold": {
+            "total_return_pct": 19.85,
+            "cagr_pct": 16.21,
+            "sharpe_ratio": 0.706,
+            "max_drawdown_pct": 28.76
+          }
+        },
+        "daily_metrics": {
+          "days_observed": 376,
+          "daily_returns_count": 375,
+          "days_per_year_obs": 311.29,
+          "total_return_pct": 14.58,
+          "cagr_pct": 11.96,
+          "sharpe_daily_252": 1.547,
+          "sharpe_daily_obs": 1.719,
+          "max_drawdown_daily_pct": 4.27
+        },
+        "worst_trade_r": -2.894,
+        "best_trade_r": 3.271,
+        "sl_gap_count": 4,
+        "tp_gap_count": 1,
+        "friday_flat_exits": 0
+      },
+      "baseline_b": {
+        "metrics": {
+          "initial_equity": 10000.0,
+          "final_equity": 11380.18,
+          "net_profit": 1380.18,
+          "total_return_pct": 13.8,
+          "cagr_pct": 11.33,
+          "sharpe_ratio": 1.533,
+          "max_drawdown_pct": 4.05,
+          "total_trades": 177,
+          "long_trades": 109,
+          "short_trades": 68,
+          "win_rate_pct": 40.68,
+          "profit_factor": 1.301,
+          "gross_profit": 5963.87,
+          "gross_loss": 4583.68,
+          "expectancy_r": 0.198,
+          "avg_win_r": 2.0,
+          "avg_loss_r": -1.037,
+          "total_cost_money": 112.83,
+          "avg_entry_spread_pts": 192.5,
+          "exit_reasons": {
+            "SL": 101,
+            "SL_GAP": 4,
+            "TP": 72
+          },
+          "daily_breaker_trips": 0,
+          "skipped_session": 13,
+          "skipped_spread": 0,
+          "skipped_daily_limit": 0,
+          "skipped_min_lot": 13,
+          "skipped_friday_flat": 0,
+          "buy_and_hold": {
+            "total_return_pct": 19.85,
+            "cagr_pct": 16.21,
+            "sharpe_ratio": 0.706,
+            "max_drawdown_pct": 28.76
+          }
+        },
+        "daily_metrics": {
+          "days_observed": 376,
+          "daily_returns_count": 375,
+          "days_per_year_obs": 311.29,
+          "total_return_pct": 13.8,
+          "cagr_pct": 11.33,
+          "sharpe_daily_252": 1.385,
+          "sharpe_daily_obs": 1.539,
+          "max_drawdown_daily_pct": 3.57
+        },
+        "worst_trade_r": -2.648,
+        "best_trade_r": 2.0,
+        "sl_gap_count": 4,
+        "tp_gap_count": 0,
+        "friday_flat_exits": 0
+      },
+      "combined_50_50": {
+        "daily_metrics": {
+          "days_observed": 376,
+          "daily_returns_count": 375,
+          "days_per_year_obs": 311.29,
+          "total_return_pct": 14.29,
+          "cagr_pct": 11.72,
+          "sharpe_daily_252": 1.744,
+          "sharpe_daily_obs": 1.939,
+          "max_drawdown_daily_pct": 3.0
+        },
+        "worst_trade_r": -2.894,
+        "sl_gap_total": 8,
+        "tp_gap_total": 1,
+        "friday_flat_exits_total": 0
+      }
+    },
+    "on": {
+      "baseline_a": {
+        "metrics": {
+          "initial_equity": 10000.0,
+          "final_equity": 11132.32,
+          "net_profit": 1132.32,
+          "total_return_pct": 11.32,
+          "cagr_pct": 9.31,
+          "sharpe_ratio": 1.763,
+          "max_drawdown_pct": 4.3,
+          "total_trades": 114,
+          "long_trades": 69,
+          "short_trades": 45,
+          "win_rate_pct": 46.49,
+          "profit_factor": 1.449,
+          "gross_profit": 3656.82,
+          "gross_loss": 2524.49,
+          "expectancy_r": 0.269,
+          "avg_win_r": 1.709,
+          "avg_loss_r": -0.983,
+          "total_cost_money": 71.4,
+          "avg_entry_spread_pts": 189.9,
+          "exit_reasons": {
+            "SL_GAP": 1,
+            "TP": 42,
+            "SL": 58,
+            "FRIDAY_FLAT": 13
+          },
+          "daily_breaker_trips": 0,
+          "skipped_session": 12,
+          "skipped_spread": 0,
+          "skipped_daily_limit": 0,
+          "skipped_min_lot": 1,
+          "skipped_friday_flat": 13,
+          "buy_and_hold": {
+            "total_return_pct": 19.85,
+            "cagr_pct": 16.21,
+            "sharpe_ratio": 0.706,
+            "max_drawdown_pct": 28.76
+          }
+        },
+        "daily_metrics": {
+          "days_observed": 376,
+          "daily_returns_count": 375,
+          "days_per_year_obs": 311.29,
+          "total_return_pct": 11.32,
+          "cagr_pct": 9.31,
+          "sharpe_daily_252": 1.439,
+          "sharpe_daily_obs": 1.599,
+          "max_drawdown_daily_pct": 3.9
+        },
+        "worst_trade_r": -1.044,
+        "best_trade_r": 2.0,
+        "sl_gap_count": 1,
+        "tp_gap_count": 0,
+        "friday_flat_exits": 13
+      },
+      "baseline_b": {
+        "metrics": {
+          "initial_equity": 10000.0,
+          "final_equity": 11881.45,
+          "net_profit": 1881.45,
+          "total_return_pct": 18.81,
+          "cagr_pct": 15.38,
+          "sharpe_ratio": 2.107,
+          "max_drawdown_pct": 3.6,
+          "total_trades": 173,
+          "long_trades": 107,
+          "short_trades": 66,
+          "win_rate_pct": 43.93,
+          "profit_factor": 1.47,
+          "gross_profit": 5888.09,
+          "gross_loss": 4006.63,
+          "expectancy_r": 0.25,
+          "avg_win_r": 1.806,
+          "avg_loss_r": -0.969,
+          "total_cost_money": 114.17,
+          "avg_entry_spread_pts": 192.7,
+          "exit_reasons": {
+            "SL": 92,
+            "FRIDAY_FLAT": 16,
+            "TP": 64,
+            "SL_GAP": 1
+          },
+          "daily_breaker_trips": 0,
+          "skipped_session": 14,
+          "skipped_spread": 0,
+          "skipped_daily_limit": 0,
+          "skipped_min_lot": 11,
+          "skipped_friday_flat": 11,
+          "buy_and_hold": {
+            "total_return_pct": 19.85,
+            "cagr_pct": 16.21,
+            "sharpe_ratio": 0.706,
+            "max_drawdown_pct": 28.76
+          }
+        },
+        "daily_metrics": {
+          "days_observed": 376,
+          "daily_returns_count": 375,
+          "days_per_year_obs": 311.29,
+          "total_return_pct": 18.81,
+          "cagr_pct": 15.39,
+          "sharpe_daily_252": 1.89,
+          "sharpe_daily_obs": 2.101,
+          "max_drawdown_daily_pct": 3.23
+        },
+        "worst_trade_r": -1.061,
+        "best_trade_r": 2.0,
+        "sl_gap_count": 1,
+        "tp_gap_count": 0,
+        "friday_flat_exits": 16
+      },
+      "combined_50_50": {
+        "daily_metrics": {
+          "days_observed": 376,
+          "daily_returns_count": 375,
+          "days_per_year_obs": 311.29,
+          "total_return_pct": 15.09,
+          "cagr_pct": 12.38,
+          "sharpe_daily_252": 2.02,
+          "sharpe_daily_obs": 2.245,
+          "max_drawdown_daily_pct": 2.15
+        },
+        "worst_trade_r": -1.061,
+        "sl_gap_total": 2,
+        "tp_gap_total": 0,
+        "friday_flat_exits_total": 29
+      }
+    }
+  },
+  "meta_labeling": {
+    "features": [
+      "strategy_is_breakout",
+      "direction_is_long",
+      "atr_pct",
+      "ema_spread_atr",
+      "dist_ema20_atr",
+      "spread_to_atr",
+      "bar_range_atr",
+      "hour_sin",
+      "hour_cos"
+    ],
+    "initial_train_trades": 100,
+    "test_block_trades": 45,
+    "embargo_hours": 48,
+    "binary_threshold": 0.4,
+    "soft_sizing_rule": "linear p in [0.3, 0.55] -> weight [0.25, 1.0]",
+    "oof_window_start_utc": "2025-09-02T00:00:00+00:00",
+    "oof_window_end_utc": "2026-06-30T00:00:00+00:00",
+    "oof_trades": 201,
+    "oof_pos_rate": 0.4527,
+    "folds": [
+      {
+        "fold": 1,
+        "train_candidates": 100,
+        "purged_count": 0,
+        "train_kept": 100,
+        "test_size": 45,
+        "test_start_signal_utc": "2025-09-02T10:00:00+00:00",
+        "test_end_signal_utc": "2025-10-17T08:00:00+00:00",
+        "train_pos_rate": 0.36,
+        "test_pos_rate": 0.578,
+        "lr_auc": 0.512,
+        "rf_auc": 0.464,
+        "dummy_logloss": 0.7787,
+        "lr_logloss": 0.7529,
+        "rf_logloss": 0.8382
+      },
+      {
+        "fold": 2,
+        "train_candidates": 145,
+        "purged_count": 0,
+        "train_kept": 145,
+        "test_size": 45,
+        "test_start_signal_utc": "2025-10-20T09:00:00+00:00",
+        "test_end_signal_utc": "2025-12-26T13:00:00+00:00",
+        "train_pos_rate": 0.428,
+        "test_pos_rate": 0.444,
+        "lr_auc": 0.562,
+        "rf_auc": 0.496,
+        "dummy_logloss": 0.6875,
+        "lr_logloss": 0.7165,
+        "rf_logloss": 0.7246
+      },
+      {
+        "fold": 3,
+        "train_candidates": 190,
+        "purged_count": 1,
+        "train_kept": 189,
+        "test_size": 45,
+        "test_start_signal_utc": "2025-12-26T15:00:00+00:00",
+        "test_end_signal_utc": "2026-04-09T10:00:00+00:00",
+        "train_pos_rate": 0.434,
+        "test_pos_rate": 0.378,
+        "lr_auc": 0.498,
+        "rf_auc": 0.538,
+        "dummy_logloss": 0.6694,
+        "lr_logloss": 0.6895,
+        "rf_logloss": 0.6878
+      },
+      {
+        "fold": 4,
+        "train_candidates": 235,
+        "purged_count": 2,
+        "train_kept": 233,
+        "test_size": 45,
+        "test_start_signal_utc": "2026-04-09T15:00:00+00:00",
+        "test_end_signal_utc": "2026-05-27T10:00:00+00:00",
+        "train_pos_rate": 0.421,
+        "test_pos_rate": 0.333,
+        "lr_auc": 0.449,
+        "rf_auc": 0.42,
+        "dummy_logloss": 0.6525,
+        "lr_logloss": 0.6767,
+        "rf_logloss": 0.6714
+      },
+      {
+        "fold": 5,
+        "train_candidates": 280,
+        "purged_count": 0,
+        "train_kept": 280,
+        "test_size": 21,
+        "test_start_signal_utc": "2026-06-01T08:00:00+00:00",
+        "test_end_signal_utc": "2026-06-30T12:00:00+00:00",
+        "train_pos_rate": 0.407,
+        "test_pos_rate": 0.619,
+        "lr_auc": 0.5,
+        "rf_auc": 0.529,
+        "dummy_logloss": 0.7554,
+        "lr_logloss": 0.8941,
+        "rf_logloss": 0.7595
+      }
+    ],
+    "clf_metrics": {
+      "dummy_base_rate": {
+        "roc_auc": 0.4194,
+        "log_loss": 0.7032,
+        "brier_score": 0.2547,
+        "prob_min": 0.36,
+        "prob_mean": 0.4102,
+        "prob_max": 0.4339
+      },
+      "logistic_regression": {
+        "roc_auc": 0.538,
+        "log_loss": 0.7282,
+        "brier_score": 0.2632,
+        "prob_min": 0.0954,
+        "prob_mean": 0.4131,
+        "prob_max": 0.8833
+      },
+      "random_forest": {
+        "roc_auc": 0.4545,
+        "log_loss": 0.7335,
+        "brier_score": 0.2682,
+        "prob_min": 0.1979,
+        "prob_mean": 0.3921,
+        "prob_max": 0.6449
+      }
+    },
+    "last_fold_lr_coefs": {
+      "strategy_is_breakout": 0.0461,
+      "direction_is_long": 0.1136,
+      "atr_pct": -0.2345,
+      "ema_spread_atr": 0.2814,
+      "dist_ema20_atr": 0.0102,
+      "spread_to_atr": -0.0756,
+      "bar_range_atr": 0.1696,
+      "hour_sin": 0.2788,
+      "hour_cos": -0.1067
+    },
+    "oof_portfolio_weighted": {
+      "unfiltered": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 13.33,
+        "cagr_pct": 16.39,
+        "sharpe_daily_252": 2.247,
+        "sharpe_daily_obs": 2.499,
+        "max_drawdown_daily_pct": 3.17,
+        "kept_trades": 201,
+        "total_oof_trades": 201,
+        "kept_pct": 100.0,
+        "avg_weight": 1.0,
+        "win_rate_pct": 45.27,
+        "profit_factor_weighted": 1.538,
+        "expectancy_r_weighted": 0.34,
+        "worst_trade_r": -2.648
+      },
+      "lr_binary": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 7.24,
+        "cagr_pct": 8.85,
+        "sharpe_daily_252": 1.684,
+        "sharpe_daily_obs": 1.874,
+        "max_drawdown_daily_pct": 2.67,
+        "kept_trades": 100,
+        "total_oof_trades": 201,
+        "kept_pct": 49.75,
+        "avg_weight": 0.498,
+        "win_rate_pct": 48.0,
+        "profit_factor_weighted": 1.598,
+        "expectancy_r_weighted": 0.409,
+        "worst_trade_r": -2.648
+      },
+      "lr_soft": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 8.16,
+        "cagr_pct": 9.99,
+        "sharpe_daily_252": 1.984,
+        "sharpe_daily_obs": 2.207,
+        "max_drawdown_daily_pct": 2.29,
+        "kept_trades": 201,
+        "total_oof_trades": 201,
+        "kept_pct": 100.0,
+        "avg_weight": 0.574,
+        "win_rate_pct": 45.27,
+        "profit_factor_weighted": 1.587,
+        "expectancy_r_weighted": 0.377,
+        "worst_trade_r": -2.648
+      },
+      "rf_binary": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 2.0,
+        "cagr_pct": 2.44,
+        "sharpe_daily_252": 0.558,
+        "sharpe_daily_obs": 0.621,
+        "max_drawdown_daily_pct": 3.13,
+        "kept_trades": 85,
+        "total_oof_trades": 201,
+        "kept_pct": 42.29,
+        "avg_weight": 0.423,
+        "win_rate_pct": 40.0,
+        "profit_factor_weighted": 1.174,
+        "expectancy_r_weighted": 0.176,
+        "worst_trade_r": -2.648
+      },
+      "rf_soft": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 5.74,
+        "cagr_pct": 7.01,
+        "sharpe_daily_252": 1.697,
+        "sharpe_daily_obs": 1.888,
+        "max_drawdown_daily_pct": 2.27,
+        "kept_trades": 201,
+        "total_oof_trades": 201,
+        "kept_pct": 100.0,
+        "avg_weight": 0.539,
+        "win_rate_pct": 45.27,
+        "profit_factor_weighted": 1.418,
+        "expectancy_r_weighted": 0.292,
+        "worst_trade_r": -2.648
+      }
+    },
+    "oof_portfolio_mtm_crosscheck": {
+      "unfiltered_50_50": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 12.74,
+        "cagr_pct": 15.67,
+        "sharpe_daily_252": 2.457,
+        "sharpe_daily_obs": 2.733,
+        "max_drawdown_daily_pct": 2.45
+      },
+      "lr_binary_p040": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 7.15,
+        "cagr_pct": 8.75,
+        "sharpe_daily_252": 2.006,
+        "sharpe_daily_obs": 2.232,
+        "max_drawdown_daily_pct": 1.91
+      },
+      "rf_binary_p040": {
+        "days_observed": 258,
+        "daily_returns_count": 257,
+        "days_per_year_obs": 311.86,
+        "total_return_pct": 2.97,
+        "cagr_pct": 3.62,
+        "sharpe_daily_252": 1.013,
+        "sharpe_daily_obs": 1.126,
+        "max_drawdown_daily_pct": 1.94
+      }
+    },
+    "verdicts": {
+      "logistic_regression": {
+        "decision": "DROP",
+        "checks": {
+          "auc_gt_052": true,
+          "logloss_beats_dummy": false,
+          "brier_beats_dummy": false,
+          "portfolio_sharpe_improves": false,
+          "portfolio_exp_or_dd_improves": true
+        }
+      },
+      "random_forest": {
+        "decision": "DROP",
+        "checks": {
+          "auc_gt_052": false,
+          "logloss_beats_dummy": false,
+          "brier_beats_dummy": false,
+          "portfolio_sharpe_improves": false,
+          "portfolio_exp_or_dd_improves": true
+        }
+      }
+    }
+  },
+  "charts": [
+    "results\\friday_flat_ablation_is.png",
+    "results\\meta_labeling_wf_is.png"
+  ]
+}

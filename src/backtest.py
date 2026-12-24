@@ -67,6 +67,9 @@ class BacktestConfig:
     risk: RiskConfig = RiskConfig()
     allowed_hours_utc: tuple[int, ...] = tuple(range(7, 17))
     blocked_hours_utc: tuple[int, ...] = (19, 20, 21, 22)
+    friday_flat_enabled: bool = False
+    friday_block_entry_hour_utc: int = 15
+    friday_force_close_hour_utc: int = 20
 
 
 @dataclass
@@ -253,6 +256,7 @@ def run_backtest(
     skipped_spread = 0
     skipped_daily_limit = 0
     skipped_min_lot = 0
+    skipped_friday_flat = 0
 
     # Initialize daily guard on bar 0 UTC date.
     guard.on_new_bar(df["time"].iloc[0].date(), balance)
@@ -286,7 +290,53 @@ def run_backtest(
 
         exited_this_bar = False
 
-        # 2. If position already open from earlier bar, check SL/TP on current bar.
+        # 2. If position already open from earlier bar, check Friday flat first then SL/TP.
+        if (
+            open_pos is not None
+            and config.friday_flat_enabled
+            and int(bar_time.dayofweek) == 4
+            and int(bar_time.hour) >= config.friday_force_close_hour_utc
+        ):
+            exit_cost_price = (
+                0.0
+                if open_pos.direction == 1
+                else _bar_cost_price(bar_spread, config.extra_cost_points, spec)
+            )
+            exit_price = bar_open if open_pos.direction == 1 else bar_open + exit_cost_price
+            pnl = (
+                _price_diff_to_money(exit_price - open_pos.entry_price, open_pos.lots, spec)
+                if open_pos.direction == 1
+                else _price_diff_to_money(open_pos.entry_price - exit_price, open_pos.lots, spec)
+            )
+            cost_price_total = open_pos.entry_cost_price if open_pos.direction == 1 else exit_cost_price
+            total_cost_money = _price_diff_to_money(cost_price_total, open_pos.lots, spec)
+            balance += pnl
+            r_mult = pnl / open_pos.initial_risk_money if open_pos.initial_risk_money > 0 else 0.0
+            trades.append(
+                TradeRecord(
+                    direction=open_pos.direction,
+                    signal_time=open_pos.signal_time,
+                    entry_time=open_pos.entry_time,
+                    exit_time=bar_time,
+                    entry_price=open_pos.entry_price,
+                    exit_price=exit_price,
+                    sl_price=open_pos.sl_price,
+                    tp_price=open_pos.tp_price,
+                    lots=open_pos.lots,
+                    initial_risk_money=open_pos.initial_risk_money,
+                    entry_spread_pts=open_pos.entry_spread_pts,
+                    exit_spread_pts=bar_spread,
+                    extra_cost_pts=config.extra_cost_points,
+                    total_cost_money=total_cost_money,
+                    pnl_money=pnl,
+                    r_multiple=r_mult,
+                    exit_reason="FRIDAY_FLAT",
+                )
+            )
+            open_pos = None
+            exited_this_bar = True
+            guard.check_equity(balance)
+
         if open_pos is not None:
             hit = _resolve_exit_on_bar(
                 open_pos,
@@ -342,6 +392,12 @@ def run_backtest(
 
             if bar_hour in config.blocked_hours_utc or bar_hour not in config.allowed_hours_utc:
                 skipped_session += 1
+            elif (
+                config.friday_flat_enabled
+                and int(bar_time.dayofweek) == 4
+                and bar_hour >= config.friday_block_entry_hour_utc
+            ):
+                skipped_friday_flat += 1
             elif bar_spread > config.risk.max_spread_points:
                 skipped_spread += 1
             elif not guard.can_open_new_trade(balance):
@@ -516,6 +572,7 @@ def run_backtest(
         "skipped_spread": skipped_spread,
         "skipped_daily_limit": skipped_daily_limit,
         "skipped_min_lot": skipped_min_lot,
+        "skipped_friday_flat": skipped_friday_flat,
         "buy_and_hold": bh_metrics,
     }
 

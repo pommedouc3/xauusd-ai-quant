@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-24 16:14 WIB
+- **Terakhir diperbarui**: 2026-12-24 16:28 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: Sanity check & adu Baseline A (Breakout) vs Baseline B (Pullback) vs Combined 50/50 selesai (IS Only) — menunggu review pemilik sebelum `git commit`
+- **Tahap**: Weekend Gap Ablation (`KEEP`) & Fase 2C AI Meta-Labeling (`DROP`) selesai (IS Only) — menunggu review pemilik sebelum `git commit` & keputusan *final freeze* menuju uji OOS tunggal
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -15,35 +15,39 @@
   - `72dd1e8` — inisialisasi fondasi workspace
   - `4945113` — read-only MT5 Demo client & historical fetcher
   - `9fc03b2` — checkpoint Fase 2A (EDA `XAUUSDm`)
-  - `b0a8d0f` — **checkpoint Fase 2B** (backtest engine, risk manager, Baseline v1.0 IS)
-- `.env` tetap ter-ignore (`.gitignore:2:.env`), `data/` tetap ter-ignore; `src/backtest.py` dan `src/risk_manager.py` tidak diubah.
-- **Sanity Check & Adu Baseline A vs B (IS Only, `7.105` bar H1, `<= 2026-06-30 23:00 UTC`, OOS TERKUNCI — belum di-commit)**:
-  - **Sanity check Baseline A lolos 100%**: `54` TP reguler tepat `+2,000000R`, `65` SL reguler tepat `-1,000000R`, `sum(pnl) - equity_delta = 0,0`, `avg_win = +2,023R` terkonfirmasi murni dari `1` `TP_GAP` akhir pekan (`+3,2706R`, `2026-02-27 → 2026-03-01`). Ditemukan 3 dari 4 `SL_GAP` juga terjadi saat gap akhir pekan (`-2,894R`, `-2,648R`, `-1,630R`).
-  - Hipotesis & modul baru: `docs/01-hypotheses/02-h1-pullback-comparison.md`, `src/strategy_pullback.py`, `src/compare_baselines.py`.
-  - Unit test `tests/test_backtest.py`: **`11 passed in 2.48s`** (+ anti look-ahead & blokir *falling knife* untuk Pullback).
-  - **Hasil IS**:
-    - **Baseline A (Breakout)**: `+14,58%` | `124` trade | WR `44,35%` | PF **`1,460`** | Exp **`+0,307R`** | `ShpH 1,936` | **`ShpD252 1,547`** | DD_H `4,60%` / DD_D `4,27%`
-    - **Baseline B (Pullback)**: `+13,80%` | `177` trade | WR `40,68%` | PF `1,301` | Exp `+0,198R` | `ShpH 1,533` | `ShpD252 1,385` | DD_H `4,05%` / DD_D `3,57%`
-    - **Combined (50/50)**: **`+14,29%`** | `ShpH 2,052` | **`ShpD252 1,744`** (`ShpDObs 1,939`) | DD_H **`3,32%`** / DD_D **`3,00%`**
-    - **Korelasi return harian A vs B**: **`+0,4063`** (`+0,4041` hari aktif; `62` hari entry bersama dari `113` A / `145` B).
-    - Buy & Hold (IS): `+19,85%` (`+19,57%` D) | `ShpH 0,706` / `ShpD252 0,615` | DD_H `28,76%` / DD_D `27,34%`.
-  - Artefak hasil: `results/baseline_breakout_vs_pullback_is.png`, `results/baseline_breakout_vs_pullback_is_summary.json`, `docs/02-backtest-logs/02-breakout-vs-pullback-is.md`.
+  - `b0a8d0f` — checkpoint Fase 2B (backtest engine, risk manager, Baseline v1.0 IS)
+  - `457e8fc` — **checkpoint komparasi Breakout vs Pullback IS**
+- `.env` dan `data/` tetap ter-ignore; `scikit-learn 1.10.0` terinstal di `.venv/` & `requirements.txt` diperbarui.
+- **Weekend Gap Ablation & Fase 2C AI Meta-Labeling (IS Only, `<= 2026-06-30 23:00 UTC`, OOS TERKUNCI — belum di-commit)**:
+  - Hipotesis pre-registered: `docs/01-hypotheses/03-ai-meta-labeling-and-weekend-risk.md`.
+  - Opsi `friday_flat_enabled=False` (default) ditambahkan aman di `src/backtest.py`.
+  - Pipeline lengkap `src/meta_labeling.py` & unit test baru `tests/test_meta_labeling.py` dibuat.
+  - **`pytest -v`**: **`14 passed, 3 warnings in 11.84s`**.
+  - **Hasil Weekend Gap Ablation (`Friday flat`: blokir `>= 15:00`, tutup `20:00 UTC`) → `KEEP`**:
+    - Combined 50/50 OFF: `+14,29%` | `ShpD252 1,744` | DD `3,00%` | `worstR -2,894R` | `SL_GAP=8`, `TP_GAP=1`
+    - Combined 50/50 **ON**: **`+15,09%`** | **`ShpD252 2,020`** (`+0,276`) | DD **`2,15%`** | **`worstR -1,061R`** | **`SL_GAP=2`**, `TP_GAP=0`, `FF=29`
+  - **Hasil AI Meta-Labeling (`Purged & Embargoed 48h Expanding WF CV`, pool `301` trade, `201` OOF) → `DROP` (kedua model)**:
+    - Dummy: `LL=0,7032`, `Brier=0,2547` | LogReg: `AUC=0,5380`, `LL=0,7282`, `Brier=0,2632` | RF: `AUC=0,4545`, `LL=0,7335`, `Brier=0,2682`.
+    - OOF Combined 50/50 Unfiltered: **`+13,33%`**, **`ShpD252 2,247`**, DD `3,17%`, PF `1,538`, Exp `+0,340R`.
+    - OOF LogReg Binary `p>=0,40`: `+7,24%`, `ShpD252 1,684`, DD `2,67%`, PF `1,598`, Exp `+0,409R` (soft sizing: `+8,16%`, `ShpD252 1,984`, DD `2,29%`).
+    - Cross-check MTM mengonfirmasi Unfiltered (`+12,74%`, `ShpD252 2,457`) tetap mengungguli LogReg Binary (`+7,15%`, `2,006`) & RF Binary (`+2,97%`, `1,013`).
+  - Artefak hasil: `results/friday_flat_ablation_is.png`, `results/meta_labeling_wf_is.png`, `results/meta_labeling_and_weekend_is_summary.json`, `docs/02-backtest-logs/03-weekend-risk-and-ai-meta-labeling-is.md`.
 
 ### Belum Dimulai / Menunggu
-- Review hasil perbandingan Breakout vs Pullback & Combined 50/50 sebelum `git commit` Bagian B.
-- Keputusan arah Fase 2C: fokus Meta-Labeling pada Baseline A saja atau portofolio A + B (`301` trade gabungan di IS), plus opsi uji *Friday flat-before-close* (IS only).
-- Evaluasi tunggal **OOS (`>= 2026-07-01 UTC` + embargo `48` bar)** setelah strategi & Lapis 2 final dibekukan.
+- Review hasil Weekend Gap Ablation & AI Meta-Labeling sebelum `git commit` Bagian B.
+- **Keputusan *Final Freeze*** strategi sebelum membuka OOS tunggal: kandidat terkuat saat ini adalah **Combined 50/50 (Breakout A + Pullback B) + `Friday flat-before-close` (tanpa AI Meta-Labeling v1.0)**.
+- Evaluasi tunggal **OOS (`>= 2026-07-01 UTC` + embargo `48` bar)** lalu perencanaan forward-test MT5 Demo (Fase 3).
 
 ## Blocker & Catatan Teknis
 - Tidak ada blocker teknis.
 - **Data OOS (`>= 2026-07-01 UTC`) masih terkunci** dan `data/xauusd_m15.csv` tetap tidak disentuh.
-- `git commit` untuk Bagian B (`src/strategy_pullback.py`, `src/compare_baselines.py`, `tests/test_backtest.py`, `results/baseline_breakout_vs_pullback_is*`, `docs/01-hypotheses/02-h1-pullback-comparison.md`, `docs/02-backtest-logs/02-breakout-vs-pullback-is.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
+- Warning minor non-blocking: `Timestamp.dayofweek` (pandas 3.1) dan `LogisticRegression(C=...)` (sklearn 1.10 → `alpha=1/C` di 1.14).
+- `git commit` Bagian B (`requirements.txt`, `src/backtest.py`, `src/meta_labeling.py`, `tests/test_meta_labeling.py`, `results/friday_flat_ablation_is.png`, `results/meta_labeling_wf_is.png`, `results/meta_labeling_and_weekend_is_summary.json`, `docs/01-hypotheses/03-ai-meta-labeling-and-weekend-risk.md`, `docs/02-backtest-logs/03-weekend-risk-and-ai-meta-labeling-is.md`, `docs/00-context/STATUS.md`) sengaja **belum** dijalankan hingga direview pemilik proyek.
 
 ## Langkah Berikutnya
-1. **Review & Commit Perbandingan A vs B**: Review log `02-breakout-vs-pullback-is.md`, grafik, dan kode `strategy_pullback.py` / `compare_baselines.py`, lalu commit & push bila sudah sesuai.
-2. **Uji Manajemen Risiko Gap Akhir Pekan (opsional, IS only)**: Cek dampak *Friday flat-before-close* terhadap `SL_GAP`/`TP_GAP` akhir pekan tanpa mengubah strategi inti.
-3. **Fase 2C — AI Meta-Labeling (IS Only)**: Latih model meta dengan *triple-barrier labels* & *Purged Walk-Forward CV* di dalam IS (pertimbangkan gabungan A + B untuk sampel lebih kaya).
-4. **Final Freeze & Uji OOS Sekali Pakai**: Bekukan parameter + threshold final sebelum membuka OOS (`>= 2026-07-01 UTC`, embargo `48` bar).
+1. **Review & Commit Fase 2C**: Review laporan `03-weekend-risk-and-ai-meta-labeling-is.md`, kedua grafik, dan kode; lalu commit & push bila sudah sesuai.
+2. **Final Freeze & Uji OOS Sekali Pakai**: Setelah disetujui pemilik, bekukan konfigurasi **Combined 50/50 (Breakout + Pullback) + `friday_flat_enabled=True`**, lalu buka dan jalankan **1 kali** evaluasi OOS (`>= 2026-07-01 UTC` dengan embargo `48` bar).
+3. **Persiapan Forward-Test MT5 Demo (Fase 3)**: Jika hasil OOS konsisten positif dan terkendali, bangun modul eksekusi Demo (*fail-closed* Demo guard, SL wajib saat order, *max daily loss*, *Friday flat*, dan logging ke `docs/03-demo-journal/`).
 
 ## Log Handoff
 
@@ -56,3 +60,4 @@
 | 2026-12-24 16:01 | Antigravity | Checkpoint Fase 1 di-commit & push (`4945113`). Selesaikan Fase 2A EDA (`src/eda.py`, 3 grafik + `eda_summary.json` di `results/`, laporan Obsidian `00-eda-xauusd.md`); Bagian B belum di-commit. | `src/eda.py`, `results/*`, `docs/01-hypotheses/00-eda-xauusd.md`, `docs/00-context/STATUS.md` | Review hasil EDA & commit; lanjut hipotesis #1 dan backtest engine + risk guard. |
 | 2026-12-24 16:07 | Antigravity | Checkpoint Fase 2A di-commit & push (`9fc03b2`). Selesaikan Fase 2B (hipotesis v1.0, `risk_manager.py`, `strategy_baseline.py`, `backtest.py` IS-only, `test_backtest.py` 9/9 passed, Baseline v1.0 IS: `+14.58%`, Sharpe `1.936`, Max DD `4.60%`, PF `1.46`). Tanpa `git commit`. | `src/risk_manager.py`, `src/strategy_baseline.py`, `src/backtest.py`, `tests/test_backtest.py`, `docs/01-hypotheses/01-h1-breakout-meta-labeling.md`, `docs/02-backtest-logs/01-baseline-v1-is.md`, `results/baseline_v1_is*`, `docs/00-context/STATUS.md` | Review hasil Fase 2B & commit; lanjut Fase 2C (AI Meta-Labeling IS-only). |
 | 2026-12-24 16:14 | Antigravity | Checkpoint Fase 2B di-commit & push (`b0a8d0f`). Sanity check Baseline A lolos 100%, buat `strategy_pullback.py` & `compare_baselines.py`, `pytest` 11/11 passed. Combined 50/50 IS: `+14.29%`, `ShpD252 1.744`, DD_D `3.00%` (korelasi `+0.4063`). Tanpa `git commit`. | `src/strategy_pullback.py`, `src/compare_baselines.py`, `tests/test_backtest.py`, `docs/01-hypotheses/02-h1-pullback-comparison.md`, `docs/02-backtest-logs/02-breakout-vs-pullback-is.md`, `results/baseline_breakout_vs_pullback_is*`, `docs/00-context/STATUS.md` | Review hasil & commit; putuskan A saja vs A+B untuk Fase 2C (AI Meta-Labeling IS-only). |
+| 2026-12-24 16:28 | Antigravity | Checkpoint A vs B di-commit & push (`457e8fc`). Install `scikit-learn 1.10.0`, jalankan Friday-flat ablation (`KEEP`: Combined `ShpD252 1.744->2.020`, DD `3.00->2.15%`, `worstR -2.894->-1.061R`) & AI Meta-Labeling Purged WF (`DROP`: `LogReg` & `RF` kalah Log-Loss/Brier dari Dummy dan menurunkan Sharpe OOF). `pytest` 14/14 passed. Tanpa `git commit`. | `requirements.txt`, `src/backtest.py`, `src/meta_labeling.py`, `tests/test_meta_labeling.py`, `results/friday_flat_ablation_is.png`, `results/meta_labeling_wf_is.png`, `results/meta_labeling_and_weekend_is_summary.json`, `docs/01-hypotheses/03-ai-meta-labeling-and-weekend-risk.md`, `docs/02-backtest-logs/03-weekend-risk-and-ai-meta-labeling-is.md`, `docs/00-context/STATUS.md` | Review & commit; putuskan *final freeze* Combined 50/50 + Friday flat sebelum uji OOS tunggal. |
