@@ -1,8 +1,8 @@
 # Status Proyek — `xauusd-ai-quant`
 
-- **Terakhir diperbarui**: 2026-12-25 00:26 WIB
+- **Terakhir diperbarui**: 2026-12-26 20:14 WIB
 - **Agent terakhir**: Antigravity
-- **Tahap**: **Fase 4A selesai & siap checkpoint Git** (`Frozen v2.0` Shadow Runner + flag `--swap-free`, Dark Red `XAUUSD Shadow Desk`, `simulate_micro_cent.py`, `30/30` unit test)
+- **Tahap**: **Integrasi Telegram Notifier selesai** (`34/34` unit test, `--test-telegram` exit `0`) — menunggu konfirmasi pesan masuk di Telegram sebelum `git commit`
 - **Mode trading default**: `DEMO`
 - **Instrumen target**: `XAUUSDm` (Exness via MetaTrader 5, Windows)
 
@@ -75,3 +75,4 @@
 | 2026-12-25 00:21 | Antigravity | Simulasi what-if micro Cent `src/simulate_micro_cent.py` (`XAUUSDc`, `1k/2k/10k USC`, 2018–2026; tanpa ubah core & tanpa commit): `1k USC` `0,5%` skip `100%`; `fix 0,01` `no cap` DD `40%` (`worst -17,6%`); `10k USC` `H4 1,0%` paling sehat (`+66,7%` 9thn, `DD 14,15%`, `worst -1,27%`). | `src/simulate_micro_cent.py`, `docs/00-context/STATUS.md` | Review UI Shadow Desk, verifikasi *Swap-Free* Exness, & commit Fase 4A. |
 | 2026-12-25 00:26 | Antigravity | Tambah flag `--swap-free` di `live_runner.py` + unit test (`pytest` `30/30` passed) & tutup checkpoint Git Fase 4A (`origin/main`). | `requirements.txt`, `src/state_store.py`, `src/live_runner.py`, `src/dashboard_server.py`, `src/simulate_micro_cent.py`, `web/*`, `tests/test_live_runner.py`, `docs/00-context/STATUS.md` | Jalankan forward test `shadow` / `demo-live` & pantau jurnal `docs/03-demo-journal/` selama `1–3` bulan. |
 | 2026-12-25 00:32 | Antigravity | Optimasi scroll & rendering `XAUUSD Shadow Desk` (`?v=3`): hapus `background-attachment: fixed`, sederhanakan `box-shadow`/gradient, tambah `contain`, diff-check signature DOM/Canvas, pause tab hidden, rAF resize/hover, & clamp `DPR <= 2`. Tanpa `git commit`. | `web/styles.css`, `web/app.js`, `web/index.html`, `docs/00-context/STATUS.md` | Uji scroll ulang di Edge (`Ctrl+F5`) lalu commit jika mulus. |
+| 2026-12-26 20:14 | Antigravity | Tambah integrasi Telegram *fail-safe* (`httpx` timeout `5s`, *strict token scrubbing*) + 5 event (`ENTRY`, `TRAIL_UPDATE`, `EXIT`, `CRITICAL_ALERT`, `DAILY_HEARTBEAT`) & flag `--test-telegram`. `pytest` `34/34` passed; `--test-telegram` live sukses (`exit 0`, `.env` tidak dibaca/dicetak). Tanpa `git commit`. | `.env.example`, `src/telegram_notifier.py`, `src/live_runner.py`, `tests/test_telegram_notifier.py`, `docs/00-context/STATUS.md` | Konfirmasi pesan masuk di Telegram lalu commit & push. |

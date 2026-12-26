@@ -42,6 +42,7 @@ try:
         generate_d1_turtle_s1_signals,
         generate_h4_chandelier_signals,
     )
+    from .telegram_notifier import TelegramNotifier, scrub_secret
 except ImportError:
     from data_utils import DEFAULT_D1_SESSION_OFFSET_HOURS, resample_ohlcv_causal
     from mt5_client import (
@@ -60,6 +61,7 @@ except ImportError:
         generate_d1_turtle_s1_signals,
         generate_h4_chandelier_signals,
     )
+    from telegram_notifier import TelegramNotifier, scrub_secret
 
 STRATEGY_VERSION = "Frozen v2.0"
 FREEZE_COMMIT = "4b57366"
@@ -366,6 +368,7 @@ class LiveCycleEngine:
         max_spread_atr_ratio: float = MAX_SPREAD_ATR_RATIO,
         demo_adapter: Any | None = None,
         swap_free_override: bool = False,
+        notifier: TelegramNotifier | None = None,
     ) -> None:
         self.store = store
         self.run_id = run_id
@@ -379,7 +382,49 @@ class LiveCycleEngine:
         self.max_spread_atr_ratio = float(max_spread_atr_ratio)
         self.demo_adapter = demo_adapter
         self.swap_free_override = bool(swap_free_override)
+        self.notifier = notifier
         self.daily_guard = DailyLossGuard(max_daily_loss_pct=self.max_daily_loss_pct)
+
+    def _post_exit_equity_and_roi(self, snapshot: MarketSnapshot) -> tuple[float, float]:
+        run = self.store.get_latest_run(self.run_id)
+        if run is None:
+            return snapshot.account_equity, 0.0
+        init_eq = float(run["initial_equity"])
+        if self.mode == "DEMO_LIVE":
+            eq = float(snapshot.account_equity)
+        else:
+            _, eq, _, _ = self._compute_shadow_equity(run)
+        roi = ((eq / init_eq) - 1.0) * 100.0 if init_eq > 0 else 0.0
+        return eq, roi
+
+    def _emit_exit_alert(
+        self,
+        *,
+        snapshot: MarketSnapshot,
+        sleeve: str,
+        direction: str,
+        exit_reason: str,
+        exit_price: float,
+        pnl_money: float,
+        r_multiple: float,
+        swap_money: float,
+    ) -> None:
+        if self.notifier is None:
+            return
+        eq, roi = self._post_exit_equity_and_roi(snapshot)
+        self.notifier.notify_exit(
+            mode=self.mode,
+            sleeve=sleeve,
+            direction=direction,
+            exit_reason=exit_reason,
+            exit_price=exit_price,
+            pnl_money=pnl_money,
+            r_multiple=r_multiple,
+            swap_money=swap_money,
+            equity=eq,
+            roi_pct=roi,
+            symbol=snapshot.symbol,
+        )
 
     def _compute_shadow_equity(self, run: dict[str, Any]) -> tuple[float, float, float, float]:
         totals = self.store.get_realized_totals(self.run_id)
@@ -438,6 +483,11 @@ class LiveCycleEngine:
                     self.run_id, "EXIT", f"{sleeve} {direction} ditutup di MT5 Demo (PnL={pnl_money:+.2f}, R={r_mult:+.3f})",
                     sleeve=sleeve, payload={"exit_price": exit_price, "pnl_money": pnl_money},
                 )
+                self._emit_exit_alert(
+                    snapshot=snapshot, sleeve=sleeve, direction=direction,
+                    exit_reason="BROKER_CLOSE", exit_price=exit_price,
+                    pnl_money=pnl_money, r_multiple=r_mult, swap_money=swap_money,
+                )
                 return
 
         # Daily rollover swap accrual (shadow simulation — idempotent per NY session date).
@@ -492,17 +542,29 @@ class LiveCycleEngine:
                 )
                 if self.mode == "DEMO_LIVE" and self.demo_adapter is not None and pos["ticket"] is not None:
                     if can_modify and self.demo_adapter.modify_position_sl(snapshot.symbol, int(pos["ticket"]), new_sl, magic):
+                        old_sl = sl_price
                         sl_price = new_sl
                         self.store.log_event(
                             self.run_id, "TRAIL_UPDATE", f"{sleeve} {direction} SL diperbarui -> {new_sl:.3f}",
-                            sleeve=sleeve, payload={"ticket": pos["ticket"], "new_sl": new_sl},
+                            sleeve=sleeve, payload={"ticket": pos["ticket"], "old_sl": old_sl, "new_sl": new_sl},
                         )
+                        if self.notifier is not None:
+                            self.notifier.notify_trail_update(
+                                mode=self.mode, sleeve=sleeve, direction=direction,
+                                old_sl=old_sl, new_sl=new_sl, symbol=snapshot.symbol,
+                            )
                 else:
+                    old_sl = sl_price
                     sl_price = new_sl
                     self.store.log_event(
                         self.run_id, "TRAIL_UPDATE", f"{sleeve} {direction} trail ratchet -> {new_sl:.3f}",
-                        sleeve=sleeve, payload={"new_sl": new_sl},
+                        sleeve=sleeve, payload={"old_sl": old_sl, "new_sl": new_sl},
                     )
+                    if self.notifier is not None:
+                        self.notifier.notify_trail_update(
+                            mode=self.mode, sleeve=sleeve, direction=direction,
+                            old_sl=old_sl, new_sl=new_sl, symbol=snapshot.symbol,
+                        )
 
         # Compute mark-to-market unrealized PnL & check shadow SL exit on actual Bid/Ask.
         if self.mode == "DEMO_LIVE" and self.demo_adapter is not None and pos["ticket"] is not None:
@@ -537,6 +599,11 @@ class LiveCycleEngine:
                         self.run_id, "EXIT", f"{sleeve} {direction} {reason} @ {exit_price:.3f} (PnL={pnl_money:+.2f}, R={r_mult:+.3f})",
                         sleeve=sleeve, payload={"exit_price": exit_price, "pnl_money": pnl_money, "r_multiple": r_mult},
                     )
+                    self._emit_exit_alert(
+                        snapshot=snapshot, sleeve=sleeve, direction=direction,
+                        exit_reason=reason, exit_price=exit_price,
+                        pnl_money=pnl_money, r_multiple=r_mult, swap_money=swap_accrued,
+                    )
                     return
             else:
                 unreal = _price_diff_to_money(entry_price - snapshot.ask, lots, snapshot.spec)
@@ -561,6 +628,11 @@ class LiveCycleEngine:
                         self.run_id, "EXIT", f"{sleeve} {direction} {reason} @ {exit_price:.3f} (PnL={pnl_money:+.2f}, R={r_mult:+.3f})",
                         sleeve=sleeve, payload={"exit_price": exit_price, "pnl_money": pnl_money, "r_multiple": r_mult},
                     )
+                    self._emit_exit_alert(
+                        snapshot=snapshot, sleeve=sleeve, direction=direction,
+                        exit_reason=reason, exit_price=exit_price,
+                        pnl_money=pnl_money, r_multiple=r_mult, swap_money=swap_accrued,
+                    )
                     return
 
         self.store.update_position_state(
@@ -583,9 +655,9 @@ class LiveCycleEngine:
         current_equity: float,
         kill_switch_active: bool,
         current_sess: str,
-    ) -> float | None:
+    ) -> tuple[float | None, bool]:
         if df_closed.empty or sig_df.empty:
-            return None
+            return None, False
         last_bar_ts = pd.Timestamp(df_closed["time"].iloc[-1])
         bar_iso = last_bar_ts.isoformat()
         last_atr = float(sig_df["atr14"].iloc[-1]) if "atr14" in sig_df.columns else math.nan
@@ -593,7 +665,7 @@ class LiveCycleEngine:
         spr_atr = (spr_price / last_atr) if (math.isfinite(last_atr) and last_atr > 0) else None
 
         if self.store.is_bar_processed(self.run_id, sleeve, bar_iso):
-            return spr_atr
+            return spr_atr, False
 
         self.store.mark_bar_processed(self.run_id, sleeve, bar_iso)
         sig = int(sig_df["signal"].iloc[-1])
@@ -604,7 +676,7 @@ class LiveCycleEngine:
             sleeve=sleeve, bar_time_utc=bar_iso,
         )
         if sig == 0:
-            return spr_atr
+            return spr_atr, True
 
         direction = "LONG" if sig == 1 else "SHORT"
         weight = LONG_WEIGHT if sig == 1 else SHORT_WEIGHT
@@ -620,28 +692,33 @@ class LiveCycleEngine:
                 self.run_id, "SKIP_DUPLICATE", f"{sleeve} sudah memiliki posisi terbuka.",
                 level="WARN", sleeve=sleeve, bar_time_utc=bar_iso,
             )
-            return spr_atr
+            return spr_atr, True
         if self.mode == "DEMO_LIVE" and self.demo_adapter is not None:
             if self.demo_adapter.get_open_positions_by_magic(snapshot.symbol, magic):
                 self.store.log_event(
                     self.run_id, "SKIP_DUPLICATE", f"{sleeve} memiliki posisi aktif di broker (magic={magic}).",
                     level="WARN", sleeve=sleeve, bar_time_utc=bar_iso,
                 )
-                return spr_atr
+                return spr_atr, True
 
         if kill_switch_active:
             self.store.log_event(
                 self.run_id, "SKIP_KILL_SWITCH", f"{sleeve} sinyal diblokir karena Kill Switch aktif.",
                 level="WARN", sleeve=sleeve, bar_time_utc=bar_iso,
             )
-            return spr_atr
+            return spr_atr, True
 
         if not self.daily_guard.can_open_new_trade(current_equity):
+            msg = f"{sleeve} sinyal diblokir oleh batas rugi harian ({self.max_daily_loss_pct*100:.1f}%)."
             self.store.log_event(
-                self.run_id, "SKIP_DAILY_GUARD", f"{sleeve} sinyal diblokir oleh batas rugi harian ({self.max_daily_loss_pct*100:.1f}%).",
+                self.run_id, "SKIP_DAILY_GUARD", msg,
                 level="WARN", sleeve=sleeve, bar_time_utc=bar_iso,
             )
-            return spr_atr
+            if self.notifier is not None:
+                self.notifier.notify_critical_alert(
+                    mode=self.mode, alert_type="DAILY_LOSS_GUARD", message=msg, symbol=snapshot.symbol,
+                )
+            return spr_atr, True
 
         if spr_atr is None or spr_atr > self.max_spread_atr_ratio:
             self.store.log_event(
@@ -649,7 +726,7 @@ class LiveCycleEngine:
                 f"{sleeve} spread/ATR={spr_atr} melewati batas {self.max_spread_atr_ratio}.",
                 level="WARN", sleeve=sleeve, bar_time_utc=bar_iso,
             )
-            return spr_atr
+            return spr_atr, True
 
         effective_risk_pct = self.base_risk_pct * PORTFOLIO_SLEEVE_SHARE * weight
         lots = calculate_lot_size(current_equity, sl_dist, snapshot.spec, risk_per_trade_pct=effective_risk_pct)
@@ -659,7 +736,7 @@ class LiveCycleEngine:
                 f"{sleeve} {direction} dilewati: lot < volume_min ({snapshot.spec.volume_min}) untuk risk {effective_risk_pct*100:.3f}% (SL=${sl_dist:.2f}/oz).",
                 level="WARN", sleeve=sleeve, bar_time_utc=bar_iso,
             )
-            return spr_atr
+            return spr_atr, True
 
         slip_price = self.slippage_points * snapshot.spec.point
         if direction == "LONG":
@@ -712,7 +789,13 @@ class LiveCycleEngine:
                 sleeve=sleeve, bar_time_utc=bar_iso,
                 payload={"lot": lots, "weight": weight, "entry_price": fill_price, "sl": initial_sl, "ticket": ticket},
             )
-        return spr_atr
+            if self.notifier is not None:
+                self.notifier.notify_entry(
+                    mode=self.mode, sleeve=sleeve, direction=direction,
+                    entry_price=fill_price, initial_sl=initial_sl, lot=lots,
+                    spread_atr=spr_atr, symbol=snapshot.symbol,
+                )
+        return spr_atr, True
 
     def step(self, snapshot: MarketSnapshot) -> dict[str, Any]:
         init_eq = snapshot.account_equity if self.mode == "DEMO_LIVE" else self.initial_equity
@@ -761,10 +844,14 @@ class LiveCycleEngine:
             kill_active = True
             kill_reason = f"Drawdown {dd_pct:.2f}% >= batas kill switch {self.kill_switch_dd_pct*100:.1f}%"
             self.store.log_event(self.run_id, "KILL_SWITCH", kill_reason, level="ERROR")
+            if self.notifier is not None:
+                self.notifier.notify_critical_alert(
+                    mode=self.mode, alert_type="KILL_SWITCH", message=kill_reason, symbol=snapshot.symbol,
+                )
 
         # 3. Evaluate newly completed H4 & D1 bars.
-        h4_spr_atr = self._evaluate_new_bar(snapshot, SLEEVE_H4, MAGIC_V2A_H4, df_h4, sig_h4, equity, kill_active, current_sess)
-        d1_spr_atr = self._evaluate_new_bar(snapshot, SLEEVE_D1, MAGIC_V2B_D1, df_d1, sig_d1, equity, kill_active, current_sess)
+        h4_spr_atr, _ = self._evaluate_new_bar(snapshot, SLEEVE_H4, MAGIC_V2A_H4, df_h4, sig_h4, equity, kill_active, current_sess)
+        d1_spr_atr, is_new_d1_bar = self._evaluate_new_bar(snapshot, SLEEVE_D1, MAGIC_V2B_D1, df_d1, sig_d1, equity, kill_active, current_sess)
 
         last_h4_iso = pd.Timestamp(df_h4["time"].iloc[-1]).isoformat() if not df_h4.empty else None
         last_d1_iso = pd.Timestamp(df_d1["time"].iloc[-1]).isoformat() if not df_d1.empty else None
@@ -814,6 +901,29 @@ class LiveCycleEngine:
             d1_spread_atr=round(d1_spr_atr, 5) if d1_spr_atr is not None else None,
         )
 
+        open_positions_now = self.store.get_open_positions(self.run_id)
+        if is_new_d1_bar and last_d1_iso is not None and self.notifier is not None:
+            init_eq_val = float(run["initial_equity"])
+            roi_val = ((equity / init_eq_val) - 1.0) * 100.0 if init_eq_val > 0 else 0.0
+            total_trades_val = int(self.store.get_realized_totals(self.run_id)["count"])
+            if not open_positions_now:
+                active_summary = "FLAT"
+            else:
+                active_summary = " | ".join(
+                    f"{p['sleeve']} {p['direction']} {float(p['lot']):.2f} @ {float(p['entry_price']):.2f} (SL {float(p['trailing_sl']):.2f})"
+                    for p in open_positions_now
+                )
+            self.notifier.notify_daily_heartbeat(
+                mode=self.mode,
+                d1_bar_utc=last_d1_iso,
+                equity=equity,
+                roi_pct=roi_val,
+                max_dd_pct=max_dd_pct,
+                active_summary=active_summary,
+                total_trades=total_trades_val,
+                symbol=snapshot.symbol,
+            )
+
         return {
             "run_id": self.run_id,
             "mode": self.mode,
@@ -851,11 +961,21 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--run-id", type=str, default=None, help="Explicit run_id (defaults to v2-<mode>).")
     parser.add_argument("--db-path", type=str, default=str(DEFAULT_DB_PATH), help="SQLite DB path (default: data/runs.db).")
     parser.add_argument("--export-journal", action="store_true", help="Export Markdown journal into docs/03-demo-journal/.")
+    parser.add_argument("--test-telegram", action="store_true", help="Send one test Telegram message without connecting to MT5 and exit.")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
+    if args.test_telegram:
+        notifier = TelegramNotifier(env_path=ENV_PATH)
+        ok, msg = notifier.send_test_message()
+        if ok:
+            print(msg)
+            sys.exit(0)
+        print(f"TELEGRAM TEST GAGAL: {msg}", file=sys.stderr)
+        sys.exit(1)
+
     if args.mode == "demo-live" and not args.confirm_demo_orders:
         print(
             "DITOLAK (fail-closed): --mode demo-live wajib menyertakan --confirm-demo-orders.\n"
@@ -867,6 +987,13 @@ def main(argv: list[str] | None = None) -> None:
     mode_key = "DEMO_LIVE" if args.mode == "demo-live" else "SHADOW"
     run_id = args.run_id or f"frozen-v2-{args.mode}"
     store = StateStore(Path(args.db_path))
+
+    def _log_tg_error(safe_err: str) -> None:
+        print(f"[WARN] {safe_err}", file=sys.stderr)
+        if store.get_latest_run(run_id) is not None:
+            store.log_event(run_id, "TELEGRAM_ERROR", safe_err, level="WARN", sleeve="SYSTEM")
+
+    notifier = TelegramNotifier(env_path=ENV_PATH, on_error=_log_tg_error)
     adapter = MT5DemoAdapter(ENV_PATH)
 
     try:
@@ -880,6 +1007,7 @@ def main(argv: list[str] | None = None) -> None:
             initial_equity=args.shadow_equity,
             demo_adapter=adapter if mode_key == "DEMO_LIVE" else None,
             swap_free_override=args.swap_free,
+            notifier=notifier,
         )
         if store.get_latest_run(run_id) is None:
             store.get_or_create_run(
@@ -926,6 +1054,14 @@ def main(argv: list[str] | None = None) -> None:
                 _print_res(res)
     except KeyboardInterrupt:
         print("\nDihentikan oleh pengguna.")
+    except Exception as exc:
+        safe_exc = scrub_secret(str(exc), notifier.config.bot_token)
+        notifier.notify_critical_alert(
+            mode=mode_key,
+            alert_type="MT5_ERROR",
+            message=f"{type(exc).__name__}: {safe_exc}",
+        )
+        raise
     finally:
         adapter.shutdown()
 
